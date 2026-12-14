@@ -1,10 +1,10 @@
 {
   "compilerOptions": {
-    "target": "ES2026",
+    "target": "ESNext",
     "useDefineForClassFields": true,
-    "lib": ["DOM", "ES2026", "DOM.Iterable"],
+    "lib": ["DOM", "ESNext", "DOM.Iterable"],
     "module": "ESNext",
-    "moduleResolution": "Node next",
+    "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
@@ -13,7 +13,8 @@
     "noUnusedParameters": true,
     "noImplicitReturns": true,
     "skipLibCheck": true,
-    "types": ["vitest/globals", "vitest/entity"]
+    "jsx": "react-jsx",
+    "types": ["vitest/globals"]
   },
   "include": ["src"]
 }
