@@ -1,0 +1,21 @@
+company: personalized-fitness-eng
+workspace:
+  strategy: git_branch
+  defaultBranch: main
+agents:
+  architect:
+    adapter: opencode_local
+    model: omniroute/architect-combo
+    skills: [git-pr-lifecycle, spec-calibration]
+  senior:
+    adapter: opencode_local
+    model: omniroute/architect-combo
+    skills: [git-pr-lifecycle, spec-calibration]
+  junior:
+    adapter: opencode_local
+    model: omniroute/worker-combo
+    skills: [git-pr-lifecycle, spec-calibration]
+  qa:
+    adapter: opencode_local
+    model: omniroute/worker-combo
+    skills: [git-pr-lifecycle, spec-calibration]
