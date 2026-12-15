@@ -6,7 +6,7 @@ export type EquipmentType = 'bodyweight' | 'dumbbells' | 'barbell' | 'resistance
 export type InjuryConstraint = 'knee' | 'lower_back' | 'shoulder' | 'none'
 export type SessionDuration = 15 | 30 | 45 | 60
 
-export type WorkoutOptionType = 'balanced' | 'express' | 'low_impact'
+export type WorkoutOptionType = 'balanced' | 'express' | 'hiit' | 'low_impact'
 
 export interface UserProfile {
   id: string
@@ -34,6 +34,7 @@ export interface Exercise {
 export interface WorkoutPlan {
   id: string
   name: WorkoutOptionType
+  title?: string
   exercises: Exercise[]
   totalDuration: number
   estimatedCalories: number

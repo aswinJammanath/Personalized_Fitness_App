@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { UserProfile } from '../../../types/fitness';
+import type { UserProfile } from '../../../types';
 import { generateWorkoutOptions } from '../../../features/coach/engine/recommendationEngine';
 
 /**
@@ -37,8 +37,8 @@ export function WorkoutOptions({ profile }: WorkoutOptionsProps): React.ReactEle
     throw new Error('WorkoutOptions: profile is required');
   }
 
-  if (profile.sessionDuration <= 0) {
-    throw new Error('WorkoutOptions: sessionDuration must be positive');
+  if (profile.duration <= 0) {
+    throw new Error('WorkoutOptions: duration must be positive');
   }
 
   if (profile.equipment.length === 0) {
@@ -64,9 +64,9 @@ export function WorkoutOptions({ profile }: WorkoutOptionsProps): React.ReactEle
 
   const optionData = options.map((plan): WorkoutOptionState => ({
     id: plan.id,
-    title: plan.title,
+    title: plan.title ?? plan.name,
     selected: plan.id === selectedId,
-    estimatedDuration: plan.estimatedDuration,
+    estimatedDuration: plan.totalDuration,
   }));
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
