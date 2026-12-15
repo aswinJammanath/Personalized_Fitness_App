@@ -1,6 +1,4 @@
-import { SessionState, WorkoutSessionLog, WorkoutPlan, Exercise } from '../../../types';
-import { workoutPlanRepository } from '../../../services/storage/workoutPlanRepository';
-import { workoutSessionRepository } from '../../../services/storage/workoutSessionRepository';
+import { WorkoutSessionLog, WorkoutPlan, Exercise } from '../../../types';
 
 export interface SessionEngine {
   createInitialSession: (workoutPlanId: string) => WorkoutSessionLog;

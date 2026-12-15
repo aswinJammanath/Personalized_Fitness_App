@@ -1,0 +1,11 @@
+// MediaPipe Pose Landmark Indices
+export const POSE_LANDMARKS = {
+  LEFT_HIP: 23,
+  RIGHT_HIP: 24,
+  LEFT_KNEE: 25,
+  RIGHT_KNEE: 26,
+  LEFT_ANKLE: 27,
+  RIGHT_ANKLE: 28,
+  LEFT_SHOULDER: 11,
+  RIGHT_SHOULDER: 12,
+};

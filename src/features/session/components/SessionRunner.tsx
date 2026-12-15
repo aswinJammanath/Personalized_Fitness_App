@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { SessionState, WorkoutSessionLog, WorkoutPlan, Exercise } from '../../../../types';
+import type { WorkoutSessionLog, WorkoutPlan } from '../../../types/fitness';
 import { sessionEngine } from '../engine/sessionEngine';
-import { workoutPlanRepository } from '../../../../services/storage/workoutPlanRepository';
-import { workoutSessionRepository } from '../../../../services/storage/workoutSessionRepository';
+import { workoutSessionRepository } from '../../../services/storage/workoutSessionRepository';
 
 interface SessionRunnerProps {
   workoutPlanId: string;
@@ -19,7 +18,6 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
 }) => {
   const [session, setSession] = useState<WorkoutSessionLog | null>(null);
   const [workoutPlan, setWorkoutPlan] = useState<WorkoutPlan | null>(null);
-  const [currentTime, setCurrentTime] = useState<number>(0);
   const [restTimerEndTime, setRestTimerEndTime] = useState<number | null>(null);
 
   // Load workout plan
@@ -63,13 +61,7 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
           setSession(prev => prev ? sessionEngine.endRestTimer(prev) : null);
           setRestTimerEndTime(null);
           if (interval) clearInterval(interval);
-        } else {
-          setCurrentTime(remaining);
-        }
-      }, 100);
-    }
-    
-    return () => {
+        return () => {
       if (interval) clearInterval(interval);
     };
   }, [session?.restTimerRunning, restTimerEndTime]);
