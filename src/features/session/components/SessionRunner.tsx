@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import type { WorkoutSessionLog, WorkoutPlan } from '../../../types';
 import { sessionEngine } from '../engine/sessionEngine';
 import { workoutSessionRepository } from '../../../services/storage/workoutSessionRepository';
+import { ExerciseGuideDialog } from '../../coach/ui/ExerciseGuideDialog';
 
 export interface SessionRunnerProps {
   workoutPlan: WorkoutPlan;
@@ -19,6 +20,7 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
   const [session, setSession] = useState<WorkoutSessionLog | null>(null);
   const [restTimerEndTime, setRestTimerEndTime] = useState<number | null>(null);
   const [remainingRestMs, setRemainingRestMs] = useState<number>(0);
+  const [showExerciseGuide, setShowExerciseGuide] = useState(false);
 
   // Initialize or load existing session
   useEffect(() => {
@@ -308,7 +310,17 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
         <div className="surface-elevated p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h3 className="text-xl font-bold">{currentExercise.name}</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-xl font-bold">{currentExercise.name}</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowExerciseGuide((prev) => !prev)}
+                  className="btn-ghost px-2.5 py-0.5 text-xs"
+                  aria-label={`View form guide for ${currentExercise.name}`}
+                >
+                  ⓘ Guide
+                </button>
+              </div>
               <p className="text-sm tabular-nums mt-0.5" style={{ color: 'var(--fg-2)' }}>
                 Sets: {session.currentSet}/{currentExercise.sets} | Reps:{' '}
                 {currentExercise.reps}
@@ -340,6 +352,13 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
           <p className="text-sm" style={{ color: 'var(--fg-3)' }}>
             {currentExercise.formTip}
           </p>
+
+          {showExerciseGuide && (
+            <ExerciseGuideDialog
+              exercise={currentExercise}
+              onClose={() => setShowExerciseGuide(false)}
+            />
+          )}
 
           {/* Set Controls */}
           <div className="flex flex-wrap gap-2">

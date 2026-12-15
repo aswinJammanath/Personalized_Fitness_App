@@ -2,10 +2,7 @@ import { useState } from 'react';
 import type { Exercise, UserProfile, WorkoutPlan } from '../../../types';
 import { generateWorkoutOptions } from '../../../features/coach/engine/recommendationEngine';
 import { MuscleMapSvg } from '../../analytics/MuscleMapSvg';
-import {
-  fetchWgerExerciseGuide,
-  type WgerExerciseGuide,
-} from '../services/wgerExerciseService';
+import { ExerciseGuideDialog } from './ExerciseGuideDialog';
 
 export interface WorkoutOptionsProps {
   /** User profile used to generate workout options. */
@@ -50,8 +47,6 @@ export function WorkoutOptions({
     options.length > 0 ? options[0].id : null
   );
   const [guideExercise, setGuideExercise] = useState<Exercise | null>(null);
-  const [wgerGuide, setWgerGuide] = useState<WgerExerciseGuide | null>(null);
-  const [loadingGuide, setLoadingGuide] = useState(false);
 
   if (options.length === 0) {
     return (
@@ -86,13 +81,8 @@ export function WorkoutOptions({
     }
   };
 
-  const handleOpenGuide = async (exercise: Exercise) => {
+  const handleOpenGuide = (exercise: Exercise) => {
     setGuideExercise(exercise);
-    setWgerGuide(null);
-    setLoadingGuide(true);
-    const guide = await fetchWgerExerciseGuide(exercise.name);
-    setWgerGuide(guide);
-    setLoadingGuide(false);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -241,7 +231,7 @@ export function WorkoutOptions({
                     </span>
                     <button
                       type="button"
-                      onClick={() => void handleOpenGuide(exercise)}
+                      onClick={() => handleOpenGuide(exercise)}
                       className="btn-ghost px-2.5 py-1 text-xs"
                       aria-label={`Learn ${exercise.name}`}
                     >
@@ -267,66 +257,10 @@ export function WorkoutOptions({
 
       {/* Exercise Learning Guide Modal */}
       {guideExercise && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${guideExercise.name} exercise guide`}
-          className="surface-card p-5 space-y-3"
-          style={{ borderColor: 'var(--accent)' }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="text-base font-bold">{guideExercise.name} — Form Guide</h4>
-            <button
-              type="button"
-              onClick={() => setGuideExercise(null)}
-              className="btn-ghost px-3 py-1 text-xs"
-            >
-              Close
-            </button>
-          </div>
-          <p className="text-sm" style={{ color: 'var(--fg-2)' }}>
-            <strong>Form Cue:</strong> {guideExercise.formTip}
-          </p>
-          <p className="text-xs" style={{ color: 'var(--fg-3)' }}>
-            Target muscles: {guideExercise.muscleGroups.join(', ')} •{' '}
-            {guideExercise.sets} sets × {guideExercise.reps} reps • Rest{' '}
-            {guideExercise.restSeconds}s
-          </p>
-
-          {loadingGuide && (
-            <p className="text-xs" style={{ color: 'var(--fg-3)' }}>
-              Fetching exercise details from wger.de...
-            </p>
-          )}
-
-          {wgerGuide && (
-            <div className="surface-elevated p-3 space-y-2">
-              {wgerGuide.imageUrl && (
-                <img
-                  src={wgerGuide.imageUrl}
-                  alt={wgerGuide.name}
-                  className="max-h-40 rounded-lg object-contain bg-white p-2"
-                />
-              )}
-              {wgerGuide.description && (
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--fg-2)' }}>
-                  {wgerGuide.description}
-                </p>
-              )}
-              <p className="text-[11px]" style={{ color: 'var(--fg-3)' }}>
-                Source:{' '}
-                <a
-                  href={wgerGuide.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline"
-                >
-                  wger.de (CC-BY-SA 3.0)
-                </a>
-              </p>
-            </div>
-          )}
-        </div>
+        <ExerciseGuideDialog
+          exercise={guideExercise}
+          onClose={() => setGuideExercise(null)}
+        />
       )}
     </section>
   );
