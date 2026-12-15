@@ -63,7 +63,7 @@ export interface FormIssue {
   message: string
 }
 
-export type SessionState = 'idle' | 'active' | 'paused' | 'completed'
+export type SessionState = 'idle' | 'active' | 'paused' | 'completed' | 'stopped'
 
 export interface WorkoutSessionLog {
   id: string
@@ -75,6 +75,8 @@ export interface WorkoutSessionLog {
   currentSet: number
   completedExercises: Set<string>
   restTimerRunning: boolean
+  restTimerStartTime?: number
+  remainingRestSeconds?: number
 }
 
 export type AudioMode = 'voice_chimes' | 'chimes_only' | 'muted'

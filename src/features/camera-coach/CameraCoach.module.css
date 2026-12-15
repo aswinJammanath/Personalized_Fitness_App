@@ -1,0 +1,224 @@
+/* CameraCoach Component Styles */
+
+.container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  bg-color: transparent;
+  overflow: hidden;
+}
+
+.overlay {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+.canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.overlayContent {
+  position: relative;
+  z-index: 2;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 12px;
+  padding: 20px;
+  max-width: 400px;
+  width: 90%;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.title {
+  color: #ffffff;
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.closeButton {
+  background: none;
+  border: none;
+  color: #ffffff;
+  font-size: 1.8rem;
+  cursor: pointer;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: background-color 0.2s;
+}
+
+.closeButton:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.statusPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.stateBadge {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-weight: 500;
+  color: #ffffff;
+  text-align: center;
+}
+
+.stateBadgeIdle {
+  background-color: #22c55e; /* green-500 */
+}
+
+.stateBadgeDescending {
+  background-color: #3b82f6; /* blue-500 */
+}
+
+.stateBadgeBottom {
+  background-color: #eab308; /* yellow-500 */
+}
+
+.stateBadgeAscending {
+  background-color: #a855f7; /* purple-500 */
+}
+
+.metrics {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.metric {
+  flex: 1;
+  text-align: center;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+}
+
+.metricLabel {
+  display: block;
+  color: #888888;
+  font-size: 0.85rem;
+  margin-bottom: 4px;
+}
+
+.metricValue {
+  display: block;
+  color: #ffffff;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.formIssues {
+  margin-top: 8px;
+  padding: 10px;
+  background: rgba(239, 68, 68, 0.2);
+  border-radius: 6px;
+  border-left: 3px solid #ef4444;
+}
+
+.formIssue {
+  color: #fecaca;
+  font-size: 0.85rem;
+  margin-bottom: 4px;
+}
+
+.formIssue:last-child {
+  margin-bottom: 0;
+}
+
+.cameraPrompt {
+  margin-top: 16px;
+  padding: 16px;
+  background: rgba(59, 130, 246, 0.2);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.cameraPrompt p {
+  color: #bfdbfe;
+  margin: 0 0 12px 0;
+}
+
+.requestButton {
+  background: #3b82f6;
+  border: none;
+  color: #ffffff;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: background-color 0.2s;
+}
+
+.requestButton:hover {
+  background: #2563eb;
+}
+
+.error {
+  margin-top: 12px;
+  padding: 12px;
+  background: rgba(239, 68, 68, 0.2);
+  border-radius: 8px;
+  border-left: 3px solid #ef4444;
+}
+
+.error p {
+  color: #fecaca;
+  margin: 0;
+}
+
+.resetButton {
+  margin-top: 16px;
+  width: 100%;
+  padding: 10px;
+  background: #6b7280;
+  border: none;
+  color: #ffffff;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: background-color 0.2s;
+}
+
+.resetButton:hover:not(:disabled) {
+  background: #4b5563;
+}
+
+.resetButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
