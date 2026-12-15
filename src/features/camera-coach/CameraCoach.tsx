@@ -1,20 +1,34 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { usePoseLandmarker } from './hooks/usePoseLandmarker';
 import type { SquatState } from '../biomechanics/analyzers/squatAnalyzer';
+import type { AudioMode } from '../../types';
+import { audioCoach } from '../audio-coach/audioCoach';
 import styles from './CameraCoach.module.css';
 
 export interface CameraCoachProps {
   exerciseName?: string;
+  targetReps?: number;
+  currentSet?: number;
+  totalSets?: number;
+  audioMode?: AudioMode;
+  onAudioModeChange?: (mode: AudioMode) => void;
   onSquatComplete?: (validReps: number) => void;
+  onTargetRepsReached?: (validReps: number) => void;
   onClose?: () => void;
 }
 
 const SQUAT_STATE_LABELS: Record<SquatState, string> = {
   IDLE: 'Ready',
-  DESCENDING: 'Squat down',
-  BOTTOM: 'At bottom - push up',
-  ASCENDING: 'Standing up',
+  DESCENDING: 'Lowering',
+  BOTTOM: 'Hold / Drive',
+  ASCENDING: 'Rising',
 };
+
+const AUDIO_MODE_LABELS: { mode: AudioMode; label: string }[] = [
+  { mode: 'voice_chimes', label: 'Voice + Chimes' },
+  { mode: 'chimes_only', label: 'Chimes Only' },
+  { mode: 'muted', label: 'Sound Off' },
+];
 
 const POSE_CONNECTIONS: [number, number][] = [
   [11, 12],
@@ -33,7 +47,13 @@ const POSE_CONNECTIONS: [number, number][] = [
 
 export const CameraCoach: React.FC<CameraCoachProps> = ({
   exerciseName = 'Squats',
+  targetReps,
+  currentSet,
+  totalSets,
+  audioMode: controlledAudioMode,
+  onAudioModeChange,
   onSquatComplete,
+  onTargetRepsReached,
   onClose,
 }) => {
   const {
@@ -42,24 +62,52 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
     isModelReady,
     error,
     squatAnalysis,
+    positionCue,
     cameraStatus,
     analyzeFrame,
     requestCameraAccess,
     resetAnalysis,
-  } = usePoseLandmarker();
+  } = usePoseLandmarker(exerciseName);
+
+  const [localAudioMode, setLocalAudioMode] = useState<AudioMode>(() =>
+    audioCoach.getAudioMode()
+  );
+  const activeAudioMode = controlledAudioMode ?? localAudioMode;
+
+  const [targetReached, setTargetReached] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const animationFrameRef = useRef<number>(0);
+  const prevRepsRef = useRef<number>(0);
+  const targetReachedRef = useRef<boolean>(false);
 
   const [cameraReady, setCameraReady] = useState(false);
+
+  const handleSelectAudioMode = (mode: AudioMode) => {
+    audioCoach.setAudioMode(mode);
+    setLocalAudioMode(mode);
+    onAudioModeChange?.(mode);
+  };
+
+  const handleResetCounter = useCallback(() => {
+    resetAnalysis();
+    prevRepsRef.current = 0;
+    targetReachedRef.current = false;
+    setTargetReached(false);
+    audioCoach.resetCooldowns();
+  }, [resetAnalysis]);
+
+  // Reset rep tracking automatically when advancing to a new set or exercise
+  useEffect(() => {
+    handleResetCounter();
+  }, [exerciseName, currentSet, handleResetCounter]);
 
   const startCamera = useCallback(async () => {
     const stream = await requestCameraAccess();
     if (!stream) return;
 
-    // Stop any previous stream before assigning a new one
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
     }
@@ -76,7 +124,6 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
     }
   }, [requestCameraAccess]);
 
-  // Request camera on mount and stop all tracks on unmount
   useEffect(() => {
     let active = true;
 
@@ -104,7 +151,6 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
     };
   }, [startCamera]);
 
-  // Run pose detection loop once both camera stream and MediaPipe model are ready
   useEffect(() => {
     if (!cameraReady || !isModelReady) return;
 
@@ -127,6 +173,37 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
       }
     };
   }, [cameraReady, isModelReady, analyzeFrame]);
+
+  // Announce valid reps & trigger stop-workout audio when expected reps are reached
+  useEffect(() => {
+    if (squatAnalysis.validReps <= prevRepsRef.current) return;
+
+    const newReps = squatAnalysis.validReps;
+    prevRepsRef.current = newReps;
+
+    audioCoach.announceRep(newReps, targetReps, activeAudioMode);
+    onSquatComplete?.(newReps);
+
+    if (targetReps && newReps >= targetReps && !targetReachedRef.current) {
+      targetReachedRef.current = true;
+      setTargetReached(true);
+      onTargetRepsReached?.(newReps);
+    }
+  }, [
+    squatAnalysis.validReps,
+    targetReps,
+    activeAudioMode,
+    onSquatComplete,
+    onTargetRepsReached,
+  ]);
+
+  // Trigger audio posture guidance with 4s cooldown while exercising
+  useEffect(() => {
+    if (!positionCue || targetReachedRef.current) return;
+    if (positionCue.severity === 'correction') {
+      audioCoach.announceFormCue(positionCue.key, positionCue.message, activeAudioMode);
+    }
+  }, [positionCue, activeAudioMode]);
 
   // Draw live skeleton overlay onto canvas
   useEffect(() => {
@@ -169,13 +246,6 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
     }
   }, [landmarks, squatAnalysis.formIssues.length, squatAnalysis.state]);
 
-  // Notify when a squat rep completes
-  useEffect(() => {
-    if (squatAnalysis.state === 'IDLE' && squatAnalysis.validReps > 0 && onSquatComplete) {
-      onSquatComplete(squatAnalysis.validReps);
-    }
-  }, [squatAnalysis.state, squatAnalysis.validReps, onSquatComplete]);
-
   const getStateColor = (): string => {
     const state = squatAnalysis?.state ?? 'IDLE';
     switch (state) {
@@ -212,7 +282,15 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
 
         <div className={styles.overlayContent}>
           <div className={styles.header}>
-            <h2 className={styles.title}>{exerciseName}</h2>
+            <div>
+              <h2 className={styles.title}>{exerciseName}</h2>
+              {currentSet != null && totalSets != null && (
+                <p className={styles.setSubtitle}>
+                  Set {currentSet} of {totalSets}
+                  {targetReps ? ` • Goal ${targetReps} reps` : ''}
+                </p>
+              )}
+            </div>
             {onClose && (
               <button
                 type="button"
@@ -225,6 +303,33 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
             )}
           </div>
 
+          {/* Sound Prompt Preference Selector */}
+          <div className={styles.audioBar} role="group" aria-label="Sound prompt mode">
+            {AUDIO_MODE_LABELS.map((item) => {
+              const selected = activeAudioMode === item.mode;
+              return (
+                <button
+                  key={item.mode}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => handleSelectAudioMode(item.mode)}
+                  className={`${styles.audioPill} ${selected ? styles.audioPillActive : ''}`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Target Reached Stop Alert */}
+          {targetReached && (
+            <div role="status" className={styles.targetBanner}>
+              <span>
+                Target reached ({squatAnalysis.validReps}/{targetReps})! Stop this set and rest.
+              </span>
+            </div>
+          )}
+
           <div className={styles.statusPanel}>
             <div className={`${styles.stateBadge} ${getStateColor()}`}>
               {!isModelReady
@@ -234,10 +339,26 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
                   : SQUAT_STATE_LABELS[squatAnalysis.state]}
             </div>
 
+            {positionCue && !targetReached && (
+              <div
+                className={
+                  positionCue.severity === 'correction'
+                    ? styles.formIssues
+                    : styles.positionTip
+                }
+              >
+                <div className={styles.formIssue}>{positionCue.message}</div>
+              </div>
+            )}
+
             <div className={styles.metrics}>
               <div className={styles.metric}>
                 <span className={styles.metricLabel}>Valid Reps</span>
-                <span className={styles.metricValue}>{squatAnalysis.validReps}</span>
+                <span className={styles.metricValue}>
+                  {targetReps
+                    ? `${squatAnalysis.validReps} / ${targetReps}`
+                    : squatAnalysis.validReps}
+                </span>
               </div>
 
               <div className={styles.metric}>
@@ -247,16 +368,6 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
                 </span>
               </div>
             </div>
-
-            {squatAnalysis.formIssues.length > 0 && (
-              <div className={styles.formIssues}>
-                {squatAnalysis.formIssues.map((issue, idx) => (
-                  <div key={idx} className={styles.formIssue}>
-                    {issue}
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
           {!cameraReady && (
@@ -286,7 +397,7 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
 
           <button
             type="button"
-            onClick={resetAnalysis}
+            onClick={handleResetCounter}
             className={styles.resetButton}
             disabled={isProcessing}
           >
