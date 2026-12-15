@@ -8,29 +8,31 @@ describe('App', () => {
     localStorage.clear();
   });
 
-  it('walks through onboarding, workout selection, and starting a session', () => {
+  it('walks through onboarding, workout selection, session completion, and progress view', () => {
     render(<App />);
 
-    // Starts at onboarding when no saved profile exists
     expect(screen.getByText('Your Fitness Profile')).toBeInTheDocument();
 
+    // Toggle an onboarding card/pill
+    fireEvent.click(screen.getByRole('button', { name: /Strength/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Complete Setup' }));
 
-    // Transitions to workout options
     expect(screen.getByText('Choose a Workout')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Start Selected Workout' })).toBeInTheDocument();
-
     fireEvent.click(screen.getByRole('button', { name: 'Start Selected Workout' }));
 
-    // Transitions to active session runner
     expect(screen.getByRole('button', { name: 'Start Session' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open Camera Coach' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Session' }));
     expect(screen.getByText(/Status: active/)).toBeInTheDocument();
+
+    // Navigate to Progress dashboard
+    fireEvent.click(screen.getByRole('button', { name: 'View streak and progress' }));
+    expect(screen.getByText('12-Week Activity Heatmap')).toBeInTheDocument();
+    expect(screen.getByText('Muscles Trained')).toBeInTheDocument();
   });
 
-  it('loads directly into workout options when a profile is already saved', () => {
+  it('toggles light/dark theme and opens Edit Profile when profile exists', () => {
     userProfileRepository.saveProfile({
       id: 'existing-1',
       goal: 'strength',
@@ -44,7 +46,11 @@ describe('App', () => {
     render(<App />);
 
     expect(screen.getByText('Choose a Workout')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Profile' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle color theme' }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit Profile' })[0]);
     expect(screen.getByText('Your Fitness Profile')).toBeInTheDocument();
   });
 });

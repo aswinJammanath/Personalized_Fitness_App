@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import type { UserProfile, WorkoutPlan } from '../../../types';
+import type { Exercise, UserProfile, WorkoutPlan } from '../../../types';
 import { generateWorkoutOptions } from '../../../features/coach/engine/recommendationEngine';
+import { MuscleMapSvg } from '../../analytics/MuscleMapSvg';
+import {
+  fetchWgerExerciseGuide,
+  type WgerExerciseGuide,
+} from '../services/wgerExerciseService';
 
-/**
- * Props for the WorkoutOptions component.
- */
 export interface WorkoutOptionsProps {
   /** User profile used to generate workout options. */
   profile: UserProfile;
@@ -14,9 +16,6 @@ export interface WorkoutOptionsProps {
   onStartWorkout?: (plan: WorkoutPlan) => void;
 }
 
-/**
- * State for a single workout option.
- */
 interface WorkoutOptionState {
   id: string;
   title: string;
@@ -25,8 +24,8 @@ interface WorkoutOptionState {
 }
 
 /**
- * Renders 3 interactive workout options generated from the user's profile.
- * Users can select one option to proceed with that workout plan.
+ * Renders 3 interactive workout options generated from the user's profile,
+ * with muscle-map preview and an interactive exercise learning guide.
  */
 export function WorkoutOptions({
   profile,
@@ -50,12 +49,16 @@ export function WorkoutOptions({
   const [selectedId, setSelectedId] = useState<string | null>(
     options.length > 0 ? options[0].id : null
   );
+  const [guideExercise, setGuideExercise] = useState<Exercise | null>(null);
+  const [wgerGuide, setWgerGuide] = useState<WgerExerciseGuide | null>(null);
+  const [loadingGuide, setLoadingGuide] = useState(false);
 
   if (options.length === 0) {
     return (
       <div
         role="alert"
-        className="workout-options-empty bg-amber-50 border border-amber-200 text-amber-900 p-4 rounded-lg"
+        className="workout-options-empty surface-card p-5 text-sm"
+        style={{ borderColor: 'var(--warn)', color: 'var(--warn)' }}
       >
         No workout options available. Please adjust your profile settings.
       </div>
@@ -70,6 +73,10 @@ export function WorkoutOptions({
   }));
 
   const selectedPlan = options.find((plan) => plan.id === selectedId) ?? options[0];
+  const selectedExercises = selectedPlan?.exercises ?? [];
+  const targetMuscles = Array.from(
+    new Set(selectedExercises.flatMap((ex) => ex.muscleGroups ?? []))
+  );
 
   const selectById = (id: string) => {
     setSelectedId(id);
@@ -77,6 +84,15 @@ export function WorkoutOptions({
     if (chosen) {
       onSelectPlan?.(chosen);
     }
+  };
+
+  const handleOpenGuide = async (exercise: Exercise) => {
+    setGuideExercise(exercise);
+    setWgerGuide(null);
+    setLoadingGuide(true);
+    const guide = await fetchWgerExerciseGuide(exercise.name);
+    setWgerGuide(guide);
+    setLoadingGuide(false);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -98,12 +114,20 @@ export function WorkoutOptions({
 
   return (
     <section
-      className="workout-options space-y-4"
+      className="workout-options space-y-5"
       aria-label="Workout selection options"
     >
-      <h2 className="workout-options__title text-xl font-semibold text-gray-900">
-        Choose a Workout
-      </h2>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="workout-options__title text-2xl font-bold tracking-tight">
+            Choose a Workout
+          </h2>
+          <p className="text-sm mt-0.5" style={{ color: 'var(--fg-2)' }}>
+            Tailored to your equipment and joint constraints.
+          </p>
+        </div>
+      </div>
+
       <div
         className="workout-options__grid grid gap-3 sm:grid-cols-3"
         role="radiogroup"
@@ -114,20 +138,23 @@ export function WorkoutOptions({
           <button
             key={option.id}
             type="button"
-            className={`workout-option-btn text-left border rounded-lg p-4 transition-colors ${
-              option.selected
-                ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-500'
-                : 'border-gray-200 bg-white hover:border-gray-300'
-            }`}
+            className="workout-option-btn text-left p-4 rounded-2xl transition-all"
+            style={{
+              backgroundColor: option.selected ? 'var(--accent-soft)' : 'var(--surface)',
+              border: `1px solid ${option.selected ? 'var(--accent)' : 'var(--hair)'}`,
+            }}
             role="radio"
             aria-checked={option.selected}
             tabIndex={option.selected ? 0 : -1}
             onClick={() => selectById(option.id)}
           >
-            <span className="workout-option-btn__title block font-medium text-gray-900">
+            <span className="workout-option-btn__title block font-semibold text-base">
               {option.title}
             </span>
-            <span className="workout-option-btn__duration block text-sm text-gray-600 mt-1">
+            <span
+              className="workout-option-btn__duration block text-xs tabular-nums mt-1"
+              style={{ color: option.selected ? 'var(--accent)' : 'var(--fg-2)' }}
+            >
               {option.estimatedDuration} min
             </span>
           </button>
@@ -135,34 +162,92 @@ export function WorkoutOptions({
       </div>
 
       {selectedPlan && (
-        <div className="bg-white border rounded-lg p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="font-semibold text-gray-900">
+        <div className="surface-card p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1 flex-1 min-w-[200px]">
+              <h3 className="text-lg font-bold">
                 {selectedPlan.title ?? selectedPlan.name}
               </h3>
               {selectedPlan.description && (
-                <p className="text-sm text-gray-600">{selectedPlan.description}</p>
+                <p className="text-sm" style={{ color: 'var(--fg-2)' }}>
+                  {selectedPlan.description}
+                </p>
               )}
+              <div className="flex flex-wrap gap-2 pt-2">
+                {selectedPlan.estimatedCalories != null && (
+                  <span
+                    className="text-xs font-medium px-2.5 py-1 rounded-full tabular-nums"
+                    style={{
+                      backgroundColor: 'var(--surface-2)',
+                      color: 'var(--fg-2)',
+                      border: '1px solid var(--hair-soft)',
+                    }}
+                  >
+                    ~{selectedPlan.estimatedCalories} kcal
+                  </span>
+                )}
+                {targetMuscles.map((muscle) => (
+                  <span
+                    key={muscle}
+                    className="text-xs font-medium px-2.5 py-1 rounded-full capitalize"
+                    style={{
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent)',
+                    }}
+                  >
+                    {muscle}
+                  </span>
+                ))}
+              </div>
             </div>
-            {selectedPlan.estimatedCalories != null && (
-              <span className="text-xs font-medium bg-gray-100 text-gray-700 px-2.5 py-1 rounded">
-                ~{selectedPlan.estimatedCalories} kcal
-              </span>
+
+            {targetMuscles.length > 0 && (
+              <div className="surface-elevated p-2">
+                <MuscleMapSvg highlightedMuscles={targetMuscles} compact />
+              </div>
             )}
           </div>
 
-          {selectedPlan.exercises && selectedPlan.exercises.length > 0 && (
-            <ul className="divide-y text-sm">
-              {selectedPlan.exercises.map((exercise) => (
-                <li key={exercise.id} className="py-2 flex justify-between items-center gap-4">
-                  <div>
-                    <p className="font-medium text-gray-900">{exercise.name}</p>
-                    <p className="text-xs text-gray-500">{exercise.formTip}</p>
+          {selectedExercises.length > 0 && (
+            <ul className="divide-y" style={{ borderColor: 'var(--hair-soft)' }}>
+              {selectedExercises.map((exercise, index) => (
+                <li
+                  key={exercise.id}
+                  className="py-3 flex flex-wrap justify-between items-center gap-3"
+                >
+                  <div className="flex items-start gap-3">
+                    <span
+                      className="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center tabular-nums shrink-0 mt-0.5"
+                      style={{
+                        backgroundColor: 'var(--surface-2)',
+                        color: 'var(--fg-2)',
+                      }}
+                    >
+                      {index + 1}
+                    </span>
+                    <div>
+                      <p className="font-semibold text-sm">{exercise.name}</p>
+                      <p className="text-xs mt-0.5" style={{ color: 'var(--fg-3)' }}>
+                        {exercise.formTip}
+                      </p>
+                    </div>
                   </div>
-                  <span className="text-xs font-mono text-gray-700 whitespace-nowrap">
-                    {exercise.sets} x {exercise.reps} ({exercise.restSeconds}s rest)
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="text-xs font-mono tabular-nums"
+                      style={{ color: 'var(--fg-2)' }}
+                    >
+                      {exercise.sets} x {exercise.reps} ({exercise.restSeconds}s)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenGuide(exercise)}
+                      className="btn-ghost px-2.5 py-1 text-xs"
+                      aria-label={`Learn ${exercise.name}`}
+                    >
+                      ⓘ Guide
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -172,10 +257,74 @@ export function WorkoutOptions({
             <button
               type="button"
               onClick={() => onStartWorkout(selectedPlan)}
-              className="w-full bg-green-600 hover:bg-green-700 text-white font-medium py-2.5 px-4 rounded"
+              className="btn-accent w-full py-3 px-6 text-sm"
             >
               Start Selected Workout
             </button>
+          )}
+        </div>
+      )}
+
+      {/* Exercise Learning Guide Modal */}
+      {guideExercise && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${guideExercise.name} exercise guide`}
+          className="surface-card p-5 space-y-3"
+          style={{ borderColor: 'var(--accent)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-base font-bold">{guideExercise.name} — Form Guide</h4>
+            <button
+              type="button"
+              onClick={() => setGuideExercise(null)}
+              className="btn-ghost px-3 py-1 text-xs"
+            >
+              Close
+            </button>
+          </div>
+          <p className="text-sm" style={{ color: 'var(--fg-2)' }}>
+            <strong>Form Cue:</strong> {guideExercise.formTip}
+          </p>
+          <p className="text-xs" style={{ color: 'var(--fg-3)' }}>
+            Target muscles: {guideExercise.muscleGroups.join(', ')} •{' '}
+            {guideExercise.sets} sets × {guideExercise.reps} reps • Rest{' '}
+            {guideExercise.restSeconds}s
+          </p>
+
+          {loadingGuide && (
+            <p className="text-xs" style={{ color: 'var(--fg-3)' }}>
+              Fetching exercise details from wger.de...
+            </p>
+          )}
+
+          {wgerGuide && (
+            <div className="surface-elevated p-3 space-y-2">
+              {wgerGuide.imageUrl && (
+                <img
+                  src={wgerGuide.imageUrl}
+                  alt={wgerGuide.name}
+                  className="max-h-40 rounded-lg object-contain bg-white p-2"
+                />
+              )}
+              {wgerGuide.description && (
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--fg-2)' }}>
+                  {wgerGuide.description}
+                </p>
+              )}
+              <p className="text-[11px]" style={{ color: 'var(--fg-3)' }}>
+                Source:{' '}
+                <a
+                  href={wgerGuide.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline"
+                >
+                  wger.de (CC-BY-SA 3.0)
+                </a>
+              </p>
+            </div>
           )}
         </div>
       )}
@@ -183,7 +332,4 @@ export function WorkoutOptions({
   );
 }
 
-/**
- * Default exports for testing and composition.
- */
 export default WorkoutOptions;
