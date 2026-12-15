@@ -5,7 +5,7 @@ import type {
   VisionFormAnalysis,
   PoseLandmark,
 } from '../types';
-import type { PoseLandmarker as MediaPipePoseLandmarker } from '@mediapipe/tasks-vision';
+import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { POSE_LANDMARKS } from '../../biomechanics/constants';
 import { analyzeSquat, SquatAnalysis, SquatState } from '../../biomechanics/analyzers/squatAnalyzer';
 
@@ -109,7 +109,7 @@ export const usePoseLandmarkerOptimized = (
       const rawLandmarks = result.poseLandmarks[0];
       
       // Convert to our landmark format
-      const poseLandmarks = rawLandmarks.map((lm: MediaPipePoseLandmarker[number]) => ({
+      const poseLandmarks = rawLandmarks.map((lm: NormalizedLandmark) => ({
         x: lm.x,
         y: lm.y,
         z: lm.z ?? 0,

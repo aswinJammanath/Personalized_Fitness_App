@@ -16,20 +16,9 @@ export const CameraProvider: React.FC<CameraProviderProps> = ({
     hasPermission: false,
     isActive: false,
   });
-  const [latencyMs, setLatencyMs] = useState(targetLatencyMs);
+  const [latencyMs] = useState(targetLatencyMs);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const latencyHistoryRef = useRef<number[]>([]);
-
-  // Calculate adaptive latency based on actual performance
-  const _updateLatency = useCallback((frameTime: number) => {
-    latencyHistoryRef.current.push(frameTime);
-    if (latencyHistoryRef.current.length > 30) {
-      latencyHistoryRef.current.shift();
-    }
-    const avg = latencyHistoryRef.current.reduce((a, b) => a + b, 0) / latencyHistoryRef.current.length;
-    setLatencyMs(Math.max(16, Math.min(100, Math.round(avg * 1.2))));
-  }, []);
 
   const requestPermission = useCallback(async (): Promise<boolean> => {
     try {

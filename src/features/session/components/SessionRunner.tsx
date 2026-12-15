@@ -1,44 +1,59 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import type { WorkoutSessionLog, WorkoutPlan } from '../../../types/fitness';
+import type { WorkoutSessionLog, WorkoutPlan } from '../../../types';
 import { sessionEngine } from '../engine/sessionEngine';
 import { workoutSessionRepository } from '../../../services/storage/workoutSessionRepository';
 
-interface SessionRunnerProps {
-  workoutPlanId: string;
+export interface SessionRunnerProps {
+  workoutPlan: WorkoutPlan;
   onResume?: () => void;
   onComplete?: (session: WorkoutSessionLog) => void;
   onStop?: (session: WorkoutSessionLog) => void;
 }
 
 export const SessionRunner: React.FC<SessionRunnerProps> = ({
-  workoutPlanId,
+  workoutPlan,
   onResume,
   onComplete,
   onStop,
 }) => {
   const [session, setSession] = useState<WorkoutSessionLog | null>(null);
-  const [workoutPlan, setWorkoutPlan] = useState<WorkoutPlan | null>(null);
   const [restTimerEndTime, setRestTimerEndTime] = useState<number | null>(null);
-
-  // Load workout plan
-  useEffect(() => {
-    const plan = workoutPlanRepository.getPlanById(workoutPlanId);
-    setWorkoutPlan(plan);
-  }, [workoutPlanId]);
+  const [remainingRestMs, setRemainingRestMs] = useState<number>(0);
 
   // Initialize or load existing session
   useEffect(() => {
     const savedSession = workoutSessionRepository.getSession();
-    
-    if (savedSession && savedSession.workoutPlanId === workoutPlanId) {
-      // Resume existing session
-      setSession(savedSession);
+
+    if (savedSession && savedSession.workoutPlanId === workoutPlan.id) {
+      // Resume existing session and restore any active rest timer
+      if (savedSession.restTimerRunning && savedSession.restTimerStartTime != null) {
+        const savedExercise = sessionEngine.getCurrentExercise(savedSession, workoutPlan);
+        const durationSeconds = savedSession.remainingRestSeconds ?? savedExercise?.restSeconds ?? 30;
+        const endTime = savedSession.restTimerStartTime + durationSeconds * 1000;
+
+        if (endTime > Date.now()) {
+          setSession(savedSession);
+          setRestTimerEndTime(endTime);
+          setRemainingRestMs(endTime - Date.now());
+        } else {
+          setSession(sessionEngine.endRestTimer(savedSession));
+          setRestTimerEndTime(null);
+          setRemainingRestMs(0);
+        }
+      } else {
+        setSession(savedSession);
+        setRestTimerEndTime(null);
+        setRemainingRestMs(0);
+      }
     } else {
       // Create new session
-      const newSession = sessionEngine.createInitialSession(workoutPlanId);
+      const newSession = sessionEngine.createInitialSession(workoutPlan.id);
       setSession(newSession);
+      setRestTimerEndTime(null);
+      setRemainingRestMs(0);
     }
-  }, [workoutPlanId]);
+    // Re-initialize only when the selected workout plan ID changes
+  }, [workoutPlan.id]);
 
   // Save session on state changes
   useEffect(() => {
@@ -49,33 +64,51 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
 
   // Rest timer interval
   useEffect(() => {
-    let interval: NodeJS.Timeout | null = null;
-    
-    if (session?.restTimerRunning && restTimerEndTime) {
-      interval = setInterval(() => {
-        const now = Date.now();
-        const remaining = restTimerEndTime - now;
-        
-        if (remaining <= 0) {
-          // Rest timer completed
-          setSession(prev => prev ? sessionEngine.endRestTimer(prev) : null);
-          setRestTimerEndTime(null);
-          if (interval) clearInterval(interval);
-        return () => {
-      if (interval) clearInterval(interval);
+    if (!session?.restTimerRunning || !restTimerEndTime) {
+      setRemainingRestMs(0);
+      return;
+    }
+
+    const updateRemaining = (): boolean => {
+      const remaining = restTimerEndTime - Date.now();
+      if (remaining <= 0) {
+        setSession(prev => (prev ? sessionEngine.endRestTimer(prev) : null));
+        setRestTimerEndTime(null);
+        setRemainingRestMs(0);
+        return true;
+      }
+      setRemainingRestMs(remaining);
+      return false;
+    };
+
+    if (updateRemaining()) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      if (updateRemaining()) {
+        clearInterval(interval);
+      }
+    }, 1000);
+
+    return () => {
+      clearInterval(interval);
     };
   }, [session?.restTimerRunning, restTimerEndTime]);
 
-  const currentExercise = workoutPlan ? session ? sessionEngine.getCurrentExercise(session, workoutPlan) : null : null;
+  const currentExercise = session
+    ? sessionEngine.getCurrentExercise(session, workoutPlan)
+    : null;
 
   // Calculate rest time remaining
   const getRestTimeDisplay = useCallback(() => {
     if (!session?.restTimerRunning || !restTimerEndTime) return '0:00';
-    const remaining = Math.max(0, restTimerEndTime - Date.now());
-    const minutes = Math.floor(remaining / 1000 / 60);
-    const seconds = Math.floor((remaining / 1000) % 60);
+    const remaining = Math.max(0, remainingRestMs);
+    const totalSeconds = Math.ceil(remaining / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-  }, [session, restTimerEndTime]);
+  }, [session?.restTimerRunning, restTimerEndTime, remainingRestMs]);
 
   const handleStart = () => {
     if (!session) return;
@@ -98,16 +131,29 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
 
   const handleStop = () => {
     if (!session) return;
-    const updatedSession = sessionEngine.stopSession(session);
-    setSession(updatedSession);
-    onStop?.(updatedSession);
+    const stoppedSession = sessionEngine.stopSession(
+      session.restTimerRunning ? sessionEngine.endRestTimer(session) : session
+    );
+    setSession(stoppedSession);
+    setRestTimerEndTime(null);
+    setRemainingRestMs(0);
+    onStop?.(stoppedSession);
+  };
+
+  const handleRestart = () => {
+    workoutSessionRepository.clearSession();
+    setSession(sessionEngine.createInitialSession(workoutPlan.id));
+    setRestTimerEndTime(null);
+    setRemainingRestMs(0);
   };
 
   const handleCompleteExercise = () => {
-    if (!session || !workoutPlan) return;
+    if (!session) return;
     const updatedSession = sessionEngine.completeExercise(session, workoutPlan);
     setSession(updatedSession);
-    
+    setRestTimerEndTime(null);
+    setRemainingRestMs(0);
+
     if (updatedSession.state === 'completed') {
       onComplete?.(updatedSession);
     }
@@ -120,15 +166,16 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
   };
 
   const handleStartRestTimer = () => {
-    if (!session || !workoutPlan) return;
-    
+    if (!session) return;
+
     const updatedSession = sessionEngine.startRestTimer(session, workoutPlan);
     setSession(updatedSession);
-    
-    const currentExercise = sessionEngine.getCurrentExercise(session, workoutPlan);
-    if (currentExercise) {
-      const durationMs = (currentExercise.restSeconds || 30) * 1000;
+
+    const activeExercise = sessionEngine.getCurrentExercise(session, workoutPlan);
+    if (activeExercise && updatedSession.restTimerRunning) {
+      const durationMs = (activeExercise.restSeconds || 30) * 1000;
       setRestTimerEndTime(Date.now() + durationMs);
+      setRemainingRestMs(durationMs);
     }
   };
 
@@ -137,29 +184,27 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
     const updatedSession = sessionEngine.endRestTimer(session);
     setSession(updatedSession);
     setRestTimerEndTime(null);
+    setRemainingRestMs(0);
   };
 
   const sessionState = session?.state ?? 'idle';
-  const canStart = sessionState === 'idle' || sessionState === 'paused';
-  const canPause = sessionState === 'active';
-  const canResume = sessionState === 'paused';
-  const canStop = sessionState === 'active' || sessionState === 'paused';
-  const canComplete = sessionState === 'active';
 
-  if (!session || !workoutPlan) {
+  if (!session) {
     return <div className="p-4">Loading session...</div>;
   }
 
-  const progress = workoutPlan.exercises.length > 0 
-    ? (session.completedExercises.size / workoutPlan.exercises.length) * 100 
-    : 0;
+  const progress = sessionEngine.getSessionProgress(session, workoutPlan) * 100;
+  const displayedExerciseNumber =
+    workoutPlan.exercises.length > 0
+      ? Math.min(session.currentExerciseIndex + 1, workoutPlan.exercises.length)
+      : 0;
 
   return (
     <div className="p-4 space-y-4">
       {/* Session Controls */}
       <div className="flex gap-2">
         {sessionState === 'idle' && (
-          <button 
+          <button
             onClick={handleStart}
             className="bg-green-500 text-white px-4 py-2 rounded"
           >
@@ -168,13 +213,13 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
         )}
         {sessionState === 'active' && (
           <>
-            <button 
+            <button
               onClick={handlePause}
               className="bg-yellow-500 text-white px-4 py-2 rounded"
             >
               Pause
             </button>
-            <button 
+            <button
               onClick={handleStop}
               className="bg-red-500 text-white px-4 py-2 rounded"
             >
@@ -184,13 +229,13 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
         )}
         {sessionState === 'paused' && (
           <>
-            <button 
+            <button
               onClick={handleResume}
               className="bg-green-500 text-white px-4 py-2 rounded"
             >
               Resume
             </button>
-            <button 
+            <button
               onClick={handleStop}
               className="bg-red-500 text-white px-4 py-2 rounded"
             >
@@ -198,23 +243,9 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
             </button>
           </>
         )}
-        {sessionState === 'completed' && (
-          <button 
-            onClick={() => {
-              workoutSessionRepository.clearSession();
-              window.location.reload();
-            }}
-            className="bg-blue-500 text-white px-4 py-2 rounded"
-          >
-            Restart
-          </button>
-        )}
-        {sessionState === 'stopped' && (
-          <button 
-            onClick={() => {
-              workoutSessionRepository.clearSession();
-              window.location.reload();
-            }}
+        {(sessionState === 'completed' || sessionState === 'stopped') && (
+          <button
+            onClick={handleRestart}
             className="bg-blue-500 text-white px-4 py-2 rounded"
           >
             Restart
@@ -224,14 +255,14 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
 
       {/* Progress Bar */}
       <div className="w-full bg-gray-200 rounded h-4">
-        <div 
+        <div
           className="bg-blue-500 h-4 rounded transition-all duration-300"
           style={{ width: `${progress}%` }}
         />
       </div>
       <div className="text-sm text-gray-600">
-        Progress: {Math.round(progress)}% | 
-        Exercise {session.currentExerciseIndex + 1} of {workoutPlan.exercises.length}
+        Progress: {Math.round(progress)}% |{' '}
+        Exercise {displayedExerciseNumber} of {workoutPlan.exercises.length}
       </div>
 
       {/* Current Exercise */}
