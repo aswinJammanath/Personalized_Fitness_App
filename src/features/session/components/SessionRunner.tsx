@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import type { WorkoutSessionLog, WorkoutPlan } from '../../../types';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import type { WorkoutSessionLog, WorkoutPlan, Exercise, SessionState } from '../../../types';
 import { sessionEngine } from '../engine/sessionEngine';
 import { workoutSessionRepository } from '../../../services/storage/workoutSessionRepository';
 import { ExerciseGuideDialog } from '../../coach/ui/ExerciseGuideDialog';
@@ -9,6 +9,12 @@ export interface SessionRunnerProps {
   onResume?: () => void;
   onComplete?: (session: WorkoutSessionLog) => void;
   onStop?: (session: WorkoutSessionLog) => void;
+  onActiveExerciseChange?: (info: {
+    exercise: Exercise | null;
+    currentSet: number;
+    state: SessionState;
+  }) => void;
+  recordCameraSetSignal?: number;
 }
 
 export const SessionRunner: React.FC<SessionRunnerProps> = ({
@@ -16,6 +22,8 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
   onResume,
   onComplete,
   onStop,
+  onActiveExerciseChange,
+  recordCameraSetSignal = 0,
 }) => {
   const [session, setSession] = useState<WorkoutSessionLog | null>(null);
   const [restTimerEndTime, setRestTimerEndTime] = useState<number | null>(null);
@@ -99,6 +107,48 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
   const currentExercise = session
     ? sessionEngine.getCurrentExercise(session, workoutPlan)
     : null;
+
+  const lastHandledCameraSignalRef = useRef<number>(recordCameraSetSignal);
+
+  useEffect(() => {
+    if (!session) return;
+    onActiveExerciseChange?.({
+      exercise: currentExercise,
+      currentSet: session.currentSet,
+      state: session.state,
+    });
+  }, [
+    session?.currentExerciseIndex,
+    session?.currentSet,
+    session?.state,
+    currentExercise,
+    onActiveExerciseChange,
+    session,
+  ]);
+
+  // Automatically record a completed set when CameraCoach signals target reps reached
+  useEffect(() => {
+    if (recordCameraSetSignal === lastHandledCameraSignalRef.current) return;
+    lastHandledCameraSignalRef.current = recordCameraSetSignal;
+    if (!session || session.state !== 'active' || !currentExercise) return;
+
+    if (session.currentSet < currentExercise.sets) {
+      const incremented = sessionEngine.incrementSet(session);
+      const withRest = sessionEngine.startRestTimer(incremented, workoutPlan);
+      setSession(withRest);
+      const durationMs = (currentExercise.restSeconds || 30) * 1000;
+      setRestTimerEndTime(Date.now() + durationMs);
+      setRemainingRestMs(durationMs);
+    } else {
+      const completed = sessionEngine.completeExercise(session, workoutPlan);
+      setSession(completed);
+      setRestTimerEndTime(null);
+      setRemainingRestMs(0);
+      if (completed.state === 'completed') {
+        onComplete?.(completed);
+      }
+    }
+  }, [recordCameraSetSignal, session, currentExercise, workoutPlan, onComplete]);
 
   const getRestTimeDisplay = useCallback(() => {
     if (!session?.restTimerRunning || !restTimerEndTime) return '0:00';

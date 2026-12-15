@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import type { UserProfile, WorkoutPlan, WorkoutSessionLog } from './types';
+import React, { useState, useEffect, useCallback } from 'react';
+import type { AudioMode, Exercise, SessionState, UserProfile, WorkoutPlan, WorkoutSessionLog } from './types';
 import { userProfileRepository } from './services/storage/userProfileRepository';
 import {
   workoutHistoryRepository,
   computeStreakDays,
   type WorkoutHistoryEntry,
 } from './services/storage/workoutHistoryRepository';
+import { audioCoach } from './features/audio-coach/audioCoach';
 import { OnboardingForm } from './features/onboarding/OnboardingForm';
 import { WorkoutOptions } from './features/coach/ui/WorkoutOptions';
 import { SessionRunner } from './features/session/components/SessionRunner';
@@ -17,6 +18,24 @@ type ThemeMode = 'dark' | 'light';
 
 const THEME_STORAGE_KEY = 'fitness_theme_mode';
 
+const AUDIO_MODE_CYCLE: AudioMode[] = ['voice_chimes', 'chimes_only', 'muted'];
+const AUDIO_BADGE_LABELS: Record<AudioMode, string> = {
+  voice_chimes: '🔊 Voice + Chimes',
+  chimes_only: '🔔 Chimes Only',
+  muted: '🔇 Muted',
+};
+
+const parseTargetReps = (reps: number | string | undefined): number | undefined => {
+  if (typeof reps === 'number') return reps;
+  if (typeof reps === 'string') {
+    const parsed = parseInt(reps, 10);
+    return Number.isFinite(parsed) && parsed > 0 && !reps.toLowerCase().includes('s')
+      ? parsed
+      : undefined;
+  }
+  return undefined;
+};
+
 export const App: React.FC = () => {
   const [profile, setProfile] = useState<UserProfile | null>(() =>
     userProfileRepository.getProfile()
@@ -27,6 +46,13 @@ export const App: React.FC = () => {
   const [selectedPlan, setSelectedPlan] = useState<WorkoutPlan | null>(null);
   const [lastOutcome, setLastOutcome] = useState<WorkoutSessionLog | null>(null);
   const [showCameraCoach, setShowCameraCoach] = useState(false);
+  const [activeExerciseInfo, setActiveExerciseInfo] = useState<{
+    exercise: Exercise | null;
+    currentSet: number;
+    state: SessionState;
+  }>({ exercise: null, currentSet: 1, state: 'idle' });
+  const [cameraSetSignal, setCameraSetSignal] = useState(0);
+  const [audioMode, setAudioMode] = useState<AudioMode>(() => audioCoach.getAudioMode());
   const [history, setHistory] = useState<WorkoutHistoryEntry[]>(() =>
     workoutHistoryRepository.getHistory()
   );
@@ -39,6 +65,24 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme]);
+
+  const handleAudioModeChange = (nextMode: AudioMode) => {
+    audioCoach.setAudioMode(nextMode);
+    setAudioMode(nextMode);
+  };
+
+  const handleCycleAudioMode = () => {
+    const idx = AUDIO_MODE_CYCLE.indexOf(audioMode);
+    const next = AUDIO_MODE_CYCLE[(idx + 1) % AUDIO_MODE_CYCLE.length];
+    handleAudioModeChange(next);
+  };
+
+  const handleActiveExerciseChange = useCallback(
+    (info: { exercise: Exercise | null; currentSet: number; state: SessionState }) => {
+      setActiveExerciseInfo(info);
+    },
+    []
+  );
 
   const streakDays = computeStreakDays(history);
 
@@ -119,6 +163,15 @@ export const App: React.FC = () => {
               aria-label="View streak and progress"
             >
               🔥 {streakDays}d streak
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCycleAudioMode}
+              className="btn-ghost px-3 py-1 text-xs"
+              aria-label="Cycle audio prompt mode"
+            >
+              {AUDIO_BADGE_LABELS[audioMode]}
             </button>
 
             <button
@@ -257,13 +310,29 @@ export const App: React.FC = () => {
                 workoutPlan={selectedPlan}
                 onComplete={recordSessionOutcome}
                 onStop={recordSessionOutcome}
+                onActiveExerciseChange={handleActiveExerciseChange}
+                recordCameraSetSignal={cameraSetSignal}
               />
             </div>
 
             {showCameraCoach && (
               <div className="surface-card p-3">
                 <CameraCoach
-                  exerciseName={selectedPlan.exercises[0]?.name ?? 'Squats'}
+                  exerciseName={
+                    activeExerciseInfo.exercise?.name ??
+                    selectedPlan.exercises[0]?.name ??
+                    'Squats'
+                  }
+                  targetReps={parseTargetReps(
+                    activeExerciseInfo.exercise?.reps ?? selectedPlan.exercises[0]?.reps
+                  )}
+                  currentSet={activeExerciseInfo.currentSet}
+                  totalSets={
+                    activeExerciseInfo.exercise?.sets ?? selectedPlan.exercises[0]?.sets
+                  }
+                  audioMode={audioMode}
+                  onAudioModeChange={handleAudioModeChange}
+                  onTargetRepsReached={() => setCameraSetSignal((n) => n + 1)}
                   onClose={() => setShowCameraCoach(false)}
                 />
               </div>

@@ -5,7 +5,10 @@ import type {
   NormalizedLandmark,
 } from '@mediapipe/tasks-vision';
 import type { SquatAnalysis } from '../../biomechanics/analyzers/squatAnalyzer';
-import { analyzeSquat } from '../../biomechanics/analyzers/squatAnalyzer';
+import {
+  analyzeExercisePosition,
+  type PositionCue,
+} from '../../biomechanics/analyzers/positionCoach';
 import type { PoseLandmark, CameraStatus } from '../../../types';
 
 export interface PoseLandmarkerState {
@@ -35,12 +38,13 @@ const convertLandmarks = (normalizedLandmarks: NormalizedLandmark[]): PoseLandma
   }));
 };
 
-export const usePoseLandmarker = () => {
+export const usePoseLandmarker = (exerciseName: string = 'Squats') => {
   const [landmarks, setLandmarks] = useState<PoseLandmark[] | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isModelReady, setIsModelReady] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const [squatAnalysis, setSquatAnalysis] = useState<SquatAnalysis>(initialSquatState);
+  const [positionCue, setPositionCue] = useState<PositionCue | null>(null);
 
   const landmarkerRef = useRef<PoseLandmarkerType | null>(null);
   const squatStateRef = useRef<SquatAnalysis>(initialSquatState);
@@ -51,7 +55,6 @@ export const usePoseLandmarker = () => {
     permission: 'prompt',
   });
 
-  // Initialize the MediaPipe PoseLandmarker once on mount
   useEffect(() => {
     let isMounted = true;
 
@@ -107,14 +110,24 @@ export const usePoseLandmarker = () => {
     };
   }, []);
 
-  const processLandmarks = useCallback((newLandmarks: PoseLandmark[]) => {
-    setLandmarks(newLandmarks);
+  const processLandmarks = useCallback(
+    (newLandmarks: PoseLandmark[]) => {
+      setLandmarks(newLandmarks);
 
-    const previousState = squatStateRef.current;
-    const analysis = analyzeSquat(newLandmarks, previousState);
-    squatStateRef.current = analysis;
-    setSquatAnalysis(analysis);
-  }, []);
+      const previousState = squatStateRef.current;
+      const analysis = analyzeExercisePosition(newLandmarks, exerciseName, previousState);
+      squatStateRef.current = analysis;
+      setSquatAnalysis({
+        state: analysis.state,
+        validReps: analysis.validReps,
+        depthScore: analysis.depthScore,
+        formIssues: analysis.formIssues,
+        reachedBottom: analysis.reachedBottom,
+      });
+      setPositionCue(analysis.positionCue);
+    },
+    [exerciseName]
+  );
 
   const analyzeFrame = useCallback(
     (videoElement: HTMLVideoElement, timestamp: number): boolean => {
@@ -146,6 +159,11 @@ export const usePoseLandmarker = () => {
         }
 
         setLandmarks(null);
+        setPositionCue({
+          key: 'no_person',
+          message: 'Position yourself inside the camera view',
+          severity: 'info',
+        });
         return false;
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Frame analysis failed');
@@ -190,6 +208,7 @@ export const usePoseLandmarker = () => {
   const resetAnalysis = useCallback(() => {
     squatStateRef.current = initialSquatState;
     setSquatAnalysis(initialSquatState);
+    setPositionCue(null);
     setLandmarks(null);
   }, []);
 
@@ -208,6 +227,7 @@ export const usePoseLandmarker = () => {
     isModelReady,
     error,
     squatAnalysis,
+    positionCue,
     cameraStatus,
     analyzeFrame,
     requestCameraAccess,
