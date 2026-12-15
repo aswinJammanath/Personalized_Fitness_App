@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { usePoseLandmarker } from './hooks/usePoseLandmarker';
-import { SquatState } from '../biomechanics/analyzers/squatAnalyzer';
+import type { SquatState } from '../biomechanics/analyzers/squatAnalyzer';
 import styles from './CameraCoach.module.css';
 
 export interface CameraCoachProps {
@@ -16,84 +16,165 @@ const SQUAT_STATE_LABELS: Record<SquatState, string> = {
   ASCENDING: 'Standing up',
 };
 
+const POSE_CONNECTIONS: [number, number][] = [
+  [11, 12],
+  [11, 13],
+  [13, 15],
+  [12, 14],
+  [14, 16],
+  [11, 23],
+  [12, 24],
+  [23, 24],
+  [23, 25],
+  [25, 27],
+  [24, 26],
+  [26, 28],
+];
+
 export const CameraCoach: React.FC<CameraCoachProps> = ({
   exerciseName = 'Squats',
   onSquatComplete,
   onClose,
 }) => {
-  const { isProcessing, error, squatAnalysis, cameraStatus, analyzeFrame, requestCameraAccess, resetAnalysis, close } = usePoseLandmarker();
-  // Note: landmarks are not used directly in this component (used internally by hook)
+  const {
+    landmarks,
+    isProcessing,
+    isModelReady,
+    error,
+    squatAnalysis,
+    cameraStatus,
+    analyzeFrame,
+    requestCameraAccess,
+    resetAnalysis,
+  } = usePoseLandmarker();
+
   const videoRef = useRef<HTMLVideoElement>(null);
-  const _animationFrameRef = useRef<number>(0);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const animationFrameRef = useRef<number>(0);
 
   const [cameraReady, setCameraReady] = useState(false);
 
-  // Handle camera access and video setup
+  const startCamera = useCallback(async () => {
+    const stream = await requestCameraAccess();
+    if (!stream) return;
+
+    // Stop any previous stream before assigning a new one
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+    }
+    streamRef.current = stream;
+
+    if (videoRef.current) {
+      videoRef.current.srcObject = stream;
+      try {
+        await videoRef.current.play();
+        setCameraReady(true);
+      } catch (err) {
+        console.error('Failed to start video:', err);
+      }
+    }
+  }, [requestCameraAccess]);
+
+  // Request camera on mount and stop all tracks on unmount
   useEffect(() => {
-    const setupCamera = async () => {
-      const granted = await requestCameraAccess();
-      if (granted && videoRef.current) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
-          videoRef.current.srcObject = stream;
-          videoRef.current.play();
-          setCameraReady(true);
-          startAnalysisLoop();
-        } catch (err) {
-          console.error('Failed to start video:', err);
-        }
+    let active = true;
+
+    const init = async () => {
+      if (active) {
+        await startCamera();
       }
     };
 
-    setupCamera();
+    init();
 
     return () => {
-      if (_animationFrameRef.current) {
-        cancelAnimationFrame(_animationFrameRef.current);
+      active = false;
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
       }
-      close();
-    };
-  }, [requestCameraAccess, close]);
-
-  // Analysis loop
-  const startAnalysisLoop = () => {
-    if (!videoRef.current || !cameraReady) return;
-
-    const analyze = async () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
       if (videoRef.current) {
-        const timestamp = videoRef.current.currentTime * 1000 || Date.now();
-        await analyzeFrame(videoRef.current, timestamp);
+        videoRef.current.srcObject = null;
       }
-      _animationFrameRef.current = requestAnimationFrame(analyze);
+      setCameraReady(false);
+    };
+  }, [startCamera]);
+
+  // Run pose detection loop once both camera stream and MediaPipe model are ready
+  useEffect(() => {
+    if (!cameraReady || !isModelReady) return;
+
+    let running = true;
+
+    const tick = () => {
+      if (!running) return;
+      if (videoRef.current) {
+        analyzeFrame(videoRef.current, performance.now());
+      }
+      animationFrameRef.current = requestAnimationFrame(tick);
     };
 
-    analyze();
-  };
+    animationFrameRef.current = requestAnimationFrame(tick);
 
-  // Check for squat completion
+    return () => {
+      running = false;
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+    };
+  }, [cameraReady, isModelReady, analyzeFrame]);
+
+  // Draw live skeleton overlay onto canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!landmarks || landmarks.length === 0) return;
+
+    const strokeColor =
+      squatAnalysis.formIssues.length > 0
+        ? '#ef4444'
+        : squatAnalysis.state === 'BOTTOM' || squatAnalysis.state === 'ASCENDING'
+          ? '#a3e635'
+          : '#22c55e';
+
+    ctx.strokeStyle = strokeColor;
+    ctx.fillStyle = strokeColor;
+    ctx.lineWidth = 3;
+
+    for (const [startIdx, endIdx] of POSE_CONNECTIONS) {
+      const start = landmarks[startIdx];
+      const end = landmarks[endIdx];
+      if (!start || !end) continue;
+      if ((start.visibility ?? 1) < 0.3 || (end.visibility ?? 1) < 0.3) continue;
+
+      ctx.beginPath();
+      ctx.moveTo((1 - start.x) * canvas.width, start.y * canvas.height);
+      ctx.lineTo((1 - end.x) * canvas.width, end.y * canvas.height);
+      ctx.stroke();
+    }
+
+    for (const lm of landmarks) {
+      if ((lm.visibility ?? 1) < 0.3) continue;
+      ctx.beginPath();
+      ctx.arc((1 - lm.x) * canvas.width, lm.y * canvas.height, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }, [landmarks, squatAnalysis.formIssues.length, squatAnalysis.state]);
+
+  // Notify when a squat rep completes
   useEffect(() => {
     if (squatAnalysis.state === 'IDLE' && squatAnalysis.validReps > 0 && onSquatComplete) {
       onSquatComplete(squatAnalysis.validReps);
     }
   }, [squatAnalysis.state, squatAnalysis.validReps, onSquatComplete]);
-
-  /**
-   * Render landmark connections - to be implemented for canvas overlay
-   * Currently commented out as canvas overlay is not yet implemented
-   */
-  // const renderLandmarks = (): React.ReactNode => {
-  //   if (!landmarks) return null;
-  //   const connections: [number, number][] = [
-  //     [11, 13, 15], [11, 23], [23, 25, 27], // Left arm and leg
-  //     [12, 14, 16], [12, 24], [24, 26, 28], // Right arm and leg
-  //   ];
-  //   const getLandmarkPos = (idx: number) => {
-  //     const lm = landmarks[idx];
-  //     if (!lm) return null;
-  //     return { x: lm.x, y: lm.y };
-  //   };
-  //   return null;
-  // };
 
   const getStateColor = (): string => {
     const state = squatAnalysis?.state ?? 'IDLE';
@@ -114,29 +195,27 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
   return (
     <div className={styles.container}>
       <div className={styles.overlay}>
-        {/* Video element - hidden but processed */}
         <video
           ref={videoRef}
           className={styles.video}
           autoPlay
           playsInline
           muted
-          style={{ display: 'none' }}
         />
 
-        {/* Canvas for landmark visualization */}
         <canvas
+          ref={canvasRef}
           className={styles.canvas}
           width={640}
           height={480}
         />
 
-        {/* UI Overlay */}
         <div className={styles.overlayContent}>
           <div className={styles.header}>
             <h2 className={styles.title}>{exerciseName}</h2>
             {onClose && (
-              <button 
+              <button
+                type="button"
                 onClick={onClose}
                 className={styles.closeButton}
                 aria-label="Close camera coach"
@@ -146,10 +225,13 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
             )}
           </div>
 
-          {/* Status Display */}
           <div className={styles.statusPanel}>
             <div className={`${styles.stateBadge} ${getStateColor()}`}>
-              {isProcessing ? 'Analyzing...' : SQUAT_STATE_LABELS[squatAnalysis.state]}
+              {!isModelReady
+                ? 'Loading AI Pose Model...'
+                : isProcessing
+                  ? 'Analyzing...'
+                  : SQUAT_STATE_LABELS[squatAnalysis.state]}
             </div>
 
             <div className={styles.metrics}>
@@ -169,24 +251,25 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
             {squatAnalysis.formIssues.length > 0 && (
               <div className={styles.formIssues}>
                 {squatAnalysis.formIssues.map((issue, idx) => (
-                  <div key={idx} className={styles.formIssue}>{issue}</div>
+                  <div key={idx} className={styles.formIssue}>
+                    {issue}
+                  </div>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Camera Status */}
           {!cameraReady && (
             <div className={styles.cameraPrompt}>
               <p>
-                {cameraStatus.permission === 'denied' 
+                {cameraStatus.permission === 'denied'
                   ? 'Camera access denied. Please enable camera permissions.'
-                  : 'Waiting for camera access...'
-                }
+                  : 'Waiting for camera access...'}
               </p>
               {cameraStatus.permission !== 'granted' && (
-                <button 
-                  onClick={() => requestCameraAccess()}
+                <button
+                  type="button"
+                  onClick={() => void startCamera()}
                   className={styles.requestButton}
                 >
                   Enable Camera
@@ -195,15 +278,14 @@ export const CameraCoach: React.FC<CameraCoachProps> = ({
             </div>
           )}
 
-          {/* Error Display */}
           {error && (
-            <div className={styles.error}>
+            <div role="alert" className={styles.error}>
               <p>Error: {error}</p>
             </div>
           )}
 
-          {/* Reset Button */}
           <button
+            type="button"
             onClick={resetAnalysis}
             className={styles.resetButton}
             disabled={isProcessing}
