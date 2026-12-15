@@ -1,23 +1,23 @@
 import { describe, it, expect } from 'vitest';
 import { filterExercises, generateWorkoutOptions } from './recommendationEngine';
-import { UserProfile } from '../../../types/fitness';
+import type { UserProfile } from '../../../types';
 import { EXERCISES } from '../../../data/exercises';
 
 describe('recommendationEngine', () => {
   const mockProfile: UserProfile = {
+    id: 'profile-1',
     goal: 'fat_loss',
-    experienceLevel: 'beginner',
+    experience: 'beginner',
     equipment: ['bodyweight', 'dumbbells'],
-    sessionDuration: 30,
-    constraints: ['none'],
+    duration: 30,
+    injuries: ['none'],
+    createdAt: new Date('2026-01-01T00:00:00Z'),
   };
 
   describe('filterExercises', () => {
     it('should filter exercises based on equipment', () => {
       const filtered = filterExercises(EXERCISES, mockProfile);
-      // Should include pushups, squats, dumbbell_press, plank. 
-      // Should exclude barbell_deadlift (requires barbell).
-      const ids = filtered.map(ex => ex.id);
+      const ids = filtered.map((ex) => ex.id);
       expect(ids).toContain('pushups');
       expect(ids).toContain('squats');
       expect(ids).toContain('dumbbell_press');
@@ -28,30 +28,30 @@ describe('recommendationEngine', () => {
     it('should filter exercises based on knee constraint', () => {
       const restrictedProfile: UserProfile = {
         ...mockProfile,
-        constraints: ['knee']
+        injuries: ['knee'],
       };
       const filtered = filterExercises(EXERCISES, restrictedProfile);
-      const ids = filtered.map(ex => ex.id);
+      const ids = filtered.map((ex) => ex.id);
       expect(ids).not.toContain('squats');
     });
 
     it('should filter exercises based on lower_back constraint', () => {
       const restrictedProfile: UserProfile = {
         ...mockProfile,
-        constraints: ['lower_back']
+        injuries: ['lower_back'],
       };
       const filtered = filterExercises(EXERCISES, restrictedProfile);
-      const ids = filtered.map(ex => ex.id);
+      const ids = filtered.map((ex) => ex.id);
       expect(ids).not.toContain('barbell_deadlift');
     });
 
     it('should filter exercises based on shoulder constraint', () => {
       const restrictedProfile: UserProfile = {
         ...mockProfile,
-        constraints: ['shoulder']
+        injuries: ['shoulder'],
       };
       const filtered = filterExercises(EXERCISES, restrictedProfile);
-      const ids = filtered.map(ex => ex.id);
+      const ids = filtered.map((ex) => ex.id);
       expect(ids).not.toContain('pushups');
       expect(ids).not.toContain('dumbbell_press');
     });
@@ -59,10 +59,10 @@ describe('recommendationEngine', () => {
     it('should filter exercises based on multiple constraints', () => {
       const restrictedProfile: UserProfile = {
         ...mockProfile,
-        constraints: ['knee', 'shoulder']
+        injuries: ['knee', 'shoulder'],
       };
       const filtered = filterExercises(EXERCISES, restrictedProfile);
-      const ids = filtered.map(ex => ex.id);
+      const ids = filtered.map((ex) => ex.id);
       expect(ids).not.toContain('squats');
       expect(ids).not.toContain('pushups');
       expect(ids).not.toContain('dumbbell_press');
@@ -71,24 +71,34 @@ describe('recommendationEngine', () => {
     it('should exclude exercises requiring unavailable equipment', () => {
       const limitedEquipmentProfile: UserProfile = {
         ...mockProfile,
-        equipment: ['bodyweight'] // Only bodyweight, no dumbbells
+        equipment: ['bodyweight'],
       };
       const filtered = filterExercises(EXERCISES, limitedEquipmentProfile);
-      const ids = filtered.map(ex => ex.id);
+      const ids = filtered.map((ex) => ex.id);
       expect(ids).toContain('pushups');
       expect(ids).toContain('squats');
       expect(ids).toContain('plank');
-      expect(ids).not.toContain('dumbbell_press'); // Requires dumbbells
-      expect(ids).not.toContain('barbell_deadlift'); // Requires barbell
+      expect(ids).not.toContain('dumbbell_press');
+      expect(ids).not.toContain('barbell_deadlift');
+    });
+
+    it('should allow all exercises for full_gym equipment', () => {
+      const fullGymProfile: UserProfile = {
+        ...mockProfile,
+        equipment: ['full_gym'],
+      };
+      const filtered = filterExercises(EXERCISES, fullGymProfile);
+      expect(filtered).toHaveLength(EXERCISES.length);
     });
 
     it('should return all exercises when equipment matches and no constraints', () => {
       const fullGearProfile: UserProfile = {
+        ...mockProfile,
         goal: 'strength',
-        experienceLevel: 'advanced',
+        experience: 'advanced',
         equipment: ['bodyweight', 'dumbbells', 'barbell'],
-        sessionDuration: 60,
-        constraints: ['none']
+        duration: 60,
+        injuries: ['none'],
       };
       const filtered = filterExercises(EXERCISES, fullGearProfile);
       expect(filtered).toHaveLength(EXERCISES.length);
@@ -97,7 +107,7 @@ describe('recommendationEngine', () => {
     it('should return empty array when no equipment available', () => {
       const noEquipmentProfile: UserProfile = {
         ...mockProfile,
-        equipment: []
+        equipment: [],
       };
       const filtered = filterExercises(EXERCISES, noEquipmentProfile);
       expect(filtered).toEqual([]);
@@ -106,7 +116,7 @@ describe('recommendationEngine', () => {
     it('should handle empty constraints array', () => {
       const profileWithEmptyConstraints: UserProfile = {
         ...mockProfile,
-        constraints: []
+        injuries: [],
       };
       const filtered = filterExercises(EXERCISES, profileWithEmptyConstraints);
       expect(filtered.length).toBeGreaterThan(0);
@@ -132,40 +142,39 @@ describe('recommendationEngine', () => {
     it('should return empty array when insufficient exercises', () => {
       const limitedProfile: UserProfile = {
         ...mockProfile,
-        equipment: [], // No equipment
+        equipment: [],
       };
       const options = generateWorkoutOptions(limitedProfile);
       expect(options).toEqual([]);
     });
 
-    it('should return empty array when exactly 2 exercises available', () => {
+    it('should return empty array when fewer than 3 exercises are available', () => {
       const veryLimitedProfile: UserProfile = {
         ...mockProfile,
-        equipment: ['bodyweight'], // Only pushups, squats, plank available (3+)
-        constraints: ['shoulder', 'knee'] // Restricts pushups and squats
+        equipment: ['bodyweight'],
+        injuries: ['shoulder', 'knee'],
       };
-      // Only plank remains after filtering unavailable equipment and shoulder/knee constraints
       const options = generateWorkoutOptions(veryLimitedProfile);
       expect(options).toEqual([]);
     });
 
-    it('should have correct estimated duration from profile', () => {
+    it('should have correct totalDuration from profile', () => {
       const profileWithDuration: UserProfile = {
         ...mockProfile,
-        sessionDuration: 45
+        duration: 45,
       };
       const options = generateWorkoutOptions(profileWithDuration);
-      expect(options[0].estimatedDuration).toBe(45);
-      expect(options[1].estimatedDuration).toBe(45);
-      expect(options[2].estimatedDuration).toBe(45);
+      expect(options[0].totalDuration).toBe(45);
+      expect(options[1].totalDuration).toBe(45);
+      expect(options[2].totalDuration).toBe(45);
     });
 
     it('should have exercises with correct structure', () => {
       const options = generateWorkoutOptions(mockProfile);
-      options.forEach(option => {
+      options.forEach((option) => {
         expect(option.exercises).toBeDefined();
-        option.exercises.forEach(exercise => {
-          expect(exercise.exercise).toBeDefined();
+        option.exercises.forEach((exercise) => {
+          expect(exercise.id).toBeDefined();
           expect(exercise.sets).toBeDefined();
           expect(exercise.reps).toBeDefined();
         });
@@ -174,33 +183,32 @@ describe('recommendationEngine', () => {
 
     it('should have different sets/reps for each workout type', () => {
       const options = generateWorkoutOptions(mockProfile);
-      
+
       // Balanced: 3 sets, 10 reps
-      options[0].exercises.forEach(ex => {
+      options[0].exercises.forEach((ex) => {
         expect(ex.sets).toBe(3);
-        expect(ex.reps).toBe('10');
+        expect(ex.reps).toBe(10);
       });
 
       // HIIT: 4 sets, 15 reps
-      options[1].exercises.forEach(ex => {
+      options[1].exercises.forEach((ex) => {
         expect(ex.sets).toBe(4);
-        expect(ex.reps).toBe('15');
+        expect(ex.reps).toBe(15);
       });
 
       // Low-impact: 2 sets, 8 reps
-      options[2].exercises.forEach(ex => {
+      options[2].exercises.forEach((ex) => {
         expect(ex.sets).toBe(2);
-        expect(ex.reps).toBe('8');
+        expect(ex.reps).toBe(8);
       });
     });
 
     it('should use first 3 available exercises for each workout', () => {
       const options = generateWorkoutOptions(mockProfile);
-      
-      // All workouts should use the same base exercises (first 3 available)
-      const exerciseIds = options[0].exercises.map(e => e.exercise.id);
-      expect(exerciseIds).toEqual(options[1].exercises.map(e => e.exercise.id));
-      expect(exerciseIds).toEqual(options[2].exercises.map(e => e.exercise.id));
+
+      const exerciseIds = options[0].exercises.map((e) => e.id);
+      expect(exerciseIds).toEqual(options[1].exercises.map((e) => e.id));
+      expect(exerciseIds).toEqual(options[2].exercises.map((e) => e.id));
     });
   });
 
@@ -229,40 +237,36 @@ describe('recommendationEngine', () => {
   describe('integration', () => {
     it('should combine equipment and constraint filtering correctly', () => {
       const profile: UserProfile = {
-        goal: 'fat_loss',
-        experienceLevel: 'beginner',
+        ...mockProfile,
         equipment: ['bodyweight', 'dumbbells'],
-        sessionDuration: 30,
-        constraints: ['shoulder'] // Should restrict pushups and dumbbell_press
+        injuries: ['shoulder'],
       };
       const filtered = filterExercises(EXERCISES, profile);
-      const ids = filtered.map(ex => ex.id);
-      
-      // These should be filtered out
-      expect(ids).not.toContain('pushups'); // Shoulder constraint
-      expect(ids).not.toContain('dumbbell_press'); // Shoulder constraint
-      expect(ids).not.toContain('barbell_deadlift'); // Equipment constraint
-      
-      // These should remain
+      const ids = filtered.map((ex) => ex.id);
+
+      expect(ids).not.toContain('pushups');
+      expect(ids).not.toContain('dumbbell_press');
+      expect(ids).not.toContain('barbell_deadlift');
       expect(ids).toContain('squats');
       expect(ids).toContain('plank');
     });
 
     it('should handle full gym equipment with multiple constraints', () => {
       const profile: UserProfile = {
+        ...mockProfile,
         goal: 'strength',
-        experienceLevel: 'intermediate',
+        experience: 'intermediate',
         equipment: ['bodyweight', 'dumbbells', 'barbell'],
-        sessionDuration: 60,
-        constraints: ['knee', 'lower_back']
+        duration: 60,
+        injuries: ['knee', 'lower_back'],
       };
       const filtered = filterExercises(EXERCISES, profile);
-      const ids = filtered.map(ex => ex.id);
-      
+      const ids = filtered.map((ex) => ex.id);
+
       expect(ids).toContain('pushups');
       expect(ids).toContain('dumbbell_press');
-      expect(ids).not.toContain('squats'); // Knee constraint
-      expect(ids).not.toContain('barbell_deadlift'); // Lower back constraint
+      expect(ids).not.toContain('squats');
+      expect(ids).not.toContain('barbell_deadlift');
     });
   });
 });
