@@ -15,6 +15,36 @@ export interface OnboardingFormProps {
   onComplete?: (profile: UserProfile) => void;
 }
 
+const GOAL_OPTIONS: { value: GoalType; label: string; hint: string }[] = [
+  { value: 'fat_loss', label: 'Fat Loss', hint: 'Burn calories & condition' },
+  { value: 'hypertrophy', label: 'Hypertrophy', hint: 'Build lean muscle volume' },
+  { value: 'strength', label: 'Strength', hint: 'Increase raw power' },
+  { value: 'mobility', label: 'Mobility', hint: 'Move smoothly & recover' },
+];
+
+const EXPERIENCE_OPTIONS: { value: ExperienceLevel; label: string }[] = [
+  { value: 'beginner', label: 'Beginner' },
+  { value: 'intermediate', label: 'Intermediate' },
+  { value: 'advanced', label: 'Advanced' },
+];
+
+const EQUIPMENT_OPTIONS: { value: EquipmentType; label: string }[] = [
+  { value: 'bodyweight', label: 'Bodyweight' },
+  { value: 'dumbbells', label: 'Dumbbells' },
+  { value: 'barbell', label: 'Barbell' },
+  { value: 'resistance_bands', label: 'Resistance Bands' },
+  { value: 'full_gym', label: 'Full Gym' },
+];
+
+const DURATION_OPTIONS: SessionDuration[] = [15, 30, 45, 60];
+
+const INJURY_OPTIONS: { value: InjuryConstraint; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'knee', label: 'Knee' },
+  { value: 'lower_back', label: 'Lower Back' },
+  { value: 'shoulder', label: 'Shoulder' },
+];
+
 export const OnboardingForm: React.FC<OnboardingFormProps> = ({
   initialProfile,
   onComplete,
@@ -33,6 +63,27 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
     initialProfile?.injuries ?? ['none']
   );
   const [errors, setErrors] = useState<string[]>([]);
+
+  const toggleEquipment = (item: EquipmentType) => {
+    setEquipment((prev) =>
+      prev.includes(item) ? prev.filter((eq) => eq !== item) : [...prev, item]
+    );
+  };
+
+  const toggleInjury = (item: InjuryConstraint) => {
+    if (item === 'none') {
+      setInjuries(['none']);
+      return;
+    }
+    setInjuries((prev) => {
+      const withoutNone = prev.filter((inj) => inj !== 'none');
+      if (withoutNone.includes(item)) {
+        const next = withoutNone.filter((inj) => inj !== item);
+        return next.length > 0 ? next : ['none'];
+      }
+      return [...withoutNone, item];
+    });
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,122 +106,153 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
     }
   };
 
+  const pillStyle = (selected: boolean) => ({
+    backgroundColor: selected ? 'var(--accent-soft)' : 'var(--surface-2)',
+    color: selected ? 'var(--accent)' : 'var(--fg)',
+    border: `1px solid ${selected ? 'var(--accent)' : 'var(--hair)'}`,
+  });
+
   return (
-    <form onSubmit={handleSubmit} className="bg-white border rounded-lg p-6 space-y-4 shadow-sm">
-      <h2 className="text-xl font-semibold text-gray-900">Your Fitness Profile</h2>
+    <form onSubmit={handleSubmit} className="surface-card p-6 space-y-6">
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight">Your Fitness Profile</h2>
+        <p className="text-sm mt-1" style={{ color: 'var(--fg-2)' }}>
+          Tap to customize your goals, gear, and joint safety filters.
+        </p>
+      </div>
 
       {errors.length > 0 && (
-        <div role="alert" className="bg-red-50 border border-red-200 text-red-700 p-3 rounded text-sm">
+        <div
+          role="alert"
+          className="p-3 rounded-xl text-sm"
+          style={{
+            backgroundColor: 'rgba(239, 68, 68, 0.14)',
+            border: '1px solid var(--danger)',
+            color: 'var(--danger)',
+          }}
+        >
           {errors.map((err) => (
             <p key={err}>{err}</p>
           ))}
         </div>
       )}
 
-      {/* Goal Selector */}
-      <div>
-        <label htmlFor="onboarding-goal" className="block text-sm font-medium text-gray-700 mb-1">
-          Goal
-        </label>
-        <select
-          id="onboarding-goal"
-          value={goal}
-          onChange={(e) => setGoal(e.target.value as GoalType)}
-          className="border rounded p-2 w-full"
-        >
-          <option value="fat_loss">Fat Loss</option>
-          <option value="hypertrophy">Hypertrophy</option>
-          <option value="strength">Strength</option>
-          <option value="mobility">Mobility</option>
-        </select>
-      </div>
+      {/* Goal */}
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Primary Goal</legend>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {GOAL_OPTIONS.map((option) => {
+            const selected = goal === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setGoal(option.value)}
+                className="text-left p-3.5 rounded-xl transition-colors"
+                style={pillStyle(selected)}
+              >
+                <span className="block font-semibold text-sm">{option.label}</span>
+                <span className="block text-xs mt-0.5" style={{ color: 'var(--fg-2)' }}>
+                  {option.hint}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
 
-      {/* Experience Selector */}
-      <div>
-        <label htmlFor="onboarding-experience" className="block text-sm font-medium text-gray-700 mb-1">
-          Experience Level
-        </label>
-        <select
-          id="onboarding-experience"
-          value={experience}
-          onChange={(e) => setExperience(e.target.value as ExperienceLevel)}
-          className="border rounded p-2 w-full"
-        >
-          <option value="beginner">Beginner</option>
-          <option value="intermediate">Intermediate</option>
-          <option value="advanced">Advanced</option>
-        </select>
-      </div>
+      {/* Experience */}
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Experience Level</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {EXPERIENCE_OPTIONS.map((option) => {
+            const selected = experience === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setExperience(option.value)}
+                className="py-2.5 px-3 rounded-full text-sm font-medium transition-colors"
+                style={pillStyle(selected)}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
 
-      {/* Equipment Selector */}
-      <div>
-        <label htmlFor="onboarding-equipment" className="block text-sm font-medium text-gray-700 mb-1">
-          Equipment (Select multiple)
-        </label>
-        <select
-          id="onboarding-equipment"
-          multiple
-          value={equipment}
-          onChange={(e) =>
-            setEquipment(
-              Array.from(e.target.selectedOptions, (option) => option.value as EquipmentType)
-            )
-          }
-          className="border rounded p-2 w-full"
-        >
-          <option value="bodyweight">Bodyweight</option>
-          <option value="dumbbells">Dumbbells</option>
-          <option value="barbell">Barbell</option>
-          <option value="resistance_bands">Resistance Bands</option>
-          <option value="full_gym">Full Gym</option>
-        </select>
-      </div>
+      {/* Equipment */}
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Available Equipment</legend>
+        <div className="flex flex-wrap gap-2">
+          {EQUIPMENT_OPTIONS.map((option) => {
+            const selected = equipment.includes(option.value);
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => toggleEquipment(option.value)}
+                className="py-2 px-4 rounded-full text-sm font-medium transition-colors"
+                style={pillStyle(selected)}
+              >
+                {selected ? '✓ ' : ''}
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
 
-      {/* Duration Selector */}
-      <div>
-        <label htmlFor="onboarding-duration" className="block text-sm font-medium text-gray-700 mb-1">
-          Session Duration (minutes)
-        </label>
-        <select
-          id="onboarding-duration"
-          value={duration}
-          onChange={(e) => setDuration(Number(e.target.value) as SessionDuration)}
-          className="border rounded p-2 w-full"
-        >
-          <option value={15}>15</option>
-          <option value={30}>30</option>
-          <option value={45}>45</option>
-          <option value={60}>60</option>
-        </select>
-      </div>
+      {/* Duration */}
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Session Duration</legend>
+        <div className="grid grid-cols-4 gap-2">
+          {DURATION_OPTIONS.map((mins) => {
+            const selected = duration === mins;
+            return (
+              <button
+                key={mins}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setDuration(mins)}
+                className="py-2.5 rounded-full text-sm font-medium tabular-nums transition-colors"
+                style={pillStyle(selected)}
+              >
+                {mins} min
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
 
-      {/* Injuries Selector */}
-      <div>
-        <label htmlFor="onboarding-injuries" className="block text-sm font-medium text-gray-700 mb-1">
-          Injuries (Select multiple)
-        </label>
-        <select
-          id="onboarding-injuries"
-          multiple
-          value={injuries}
-          onChange={(e) =>
-            setInjuries(
-              Array.from(e.target.selectedOptions, (option) => option.value as InjuryConstraint)
-            )
-          }
-          className="border rounded p-2 w-full"
-        >
-          <option value="none">None</option>
-          <option value="knee">Knee</option>
-          <option value="lower_back">Lower Back</option>
-          <option value="shoulder">Shoulder</option>
-        </select>
-      </div>
+      {/* Injuries */}
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-semibold">Joint / Injury Constraints</legend>
+        <div className="flex flex-wrap gap-2">
+          {INJURY_OPTIONS.map((option) => {
+            const selected = injuries.includes(option.value);
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => toggleInjury(option.value)}
+                className="py-2 px-4 rounded-full text-sm font-medium transition-colors"
+                style={pillStyle(selected)}
+              >
+                {selected ? '✓ ' : ''}
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
 
-      <button
-        type="submit"
-        className="bg-blue-600 hover:bg-blue-700 text-white font-medium p-2.5 rounded w-full"
-      >
+      <button type="submit" className="btn-accent w-full py-3 px-6 text-sm">
         Complete Setup
       </button>
     </form>

@@ -25,7 +25,6 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
     const savedSession = workoutSessionRepository.getSession();
 
     if (savedSession && savedSession.workoutPlanId === workoutPlan.id) {
-      // Resume existing session and restore any active rest timer
       if (savedSession.restTimerRunning && savedSession.restTimerStartTime != null) {
         const savedExercise = sessionEngine.getCurrentExercise(savedSession, workoutPlan);
         const durationSeconds = savedSession.remainingRestSeconds ?? savedExercise?.restSeconds ?? 30;
@@ -46,7 +45,6 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
         setRemainingRestMs(0);
       }
     } else {
-      // Create new session
       const newSession = sessionEngine.createInitialSession(workoutPlan.id);
       setSession(newSession);
       setRestTimerEndTime(null);
@@ -72,7 +70,7 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
     const updateRemaining = (): boolean => {
       const remaining = restTimerEndTime - Date.now();
       if (remaining <= 0) {
-        setSession(prev => (prev ? sessionEngine.endRestTimer(prev) : null));
+        setSession((prev) => (prev ? sessionEngine.endRestTimer(prev) : null));
         setRestTimerEndTime(null);
         setRemainingRestMs(0);
         return true;
@@ -100,7 +98,6 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
     ? sessionEngine.getCurrentExercise(session, workoutPlan)
     : null;
 
-  // Calculate rest time remaining
   const getRestTimeDisplay = useCallback(() => {
     if (!session?.restTimerRunning || !restTimerEndTime) return '0:00';
     const remaining = Math.max(0, remainingRestMs);
@@ -112,20 +109,17 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
 
   const handleStart = () => {
     if (!session) return;
-    const updatedSession = sessionEngine.startSession(session);
-    setSession(updatedSession);
+    setSession(sessionEngine.startSession(session));
   };
 
   const handlePause = () => {
     if (!session) return;
-    const updatedSession = sessionEngine.pauseSession(session);
-    setSession(updatedSession);
+    setSession(sessionEngine.pauseSession(session));
   };
 
   const handleResume = () => {
     if (!session) return;
-    const updatedSession = sessionEngine.resumeSession(session);
-    setSession(updatedSession);
+    setSession(sessionEngine.resumeSession(session));
     onResume?.();
   };
 
@@ -161,8 +155,7 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
 
   const handleIncrementSet = () => {
     if (!session) return;
-    const updatedSession = sessionEngine.incrementSet(session);
-    setSession(updatedSession);
+    setSession(sessionEngine.incrementSet(session));
   };
 
   const handleStartRestTimer = () => {
@@ -179,10 +172,21 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
     }
   };
 
+  const handleAdjustRestTimer = (deltaSeconds: number) => {
+    if (!session?.restTimerRunning || !restTimerEndTime) return;
+    const nextEnd = restTimerEndTime + deltaSeconds * 1000;
+    const nextRemaining = nextEnd - Date.now();
+    if (nextRemaining <= 0) {
+      handleEndRestTimer();
+      return;
+    }
+    setRestTimerEndTime(nextEnd);
+    setRemainingRestMs(nextRemaining);
+  };
+
   const handleEndRestTimer = () => {
     if (!session) return;
-    const updatedSession = sessionEngine.endRestTimer(session);
-    setSession(updatedSession);
+    setSession(sessionEngine.endRestTimer(session));
     setRestTimerEndTime(null);
     setRemainingRestMs(0);
   };
@@ -190,7 +194,7 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
   const sessionState = session?.state ?? 'idle';
 
   if (!session) {
-    return <div className="p-4">Loading session...</div>;
+    return <div className="p-5">Loading session...</div>;
   }
 
   const progress = sessionEngine.getSessionProgress(session, workoutPlan) * 100;
@@ -200,95 +204,159 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
       : 0;
 
   return (
-    <div className="p-4 space-y-4">
+    <div className="p-5 space-y-5">
       {/* Session Controls */}
-      <div className="flex gap-2">
-        {sessionState === 'idle' && (
-          <button
-            onClick={handleStart}
-            className="bg-green-500 text-white px-4 py-2 rounded"
-          >
-            Start Session
-          </button>
-        )}
-        {sessionState === 'active' && (
-          <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {sessionState === 'idle' && (
             <button
-              onClick={handlePause}
-              className="bg-yellow-500 text-white px-4 py-2 rounded"
+              type="button"
+              onClick={handleStart}
+              className="btn-accent px-5 py-2.5 text-sm"
             >
-              Pause
+              Start Session
             </button>
+          )}
+          {sessionState === 'active' && (
+            <>
+              <button
+                type="button"
+                onClick={handlePause}
+                className="btn-ghost px-4 py-2 text-sm"
+              >
+                Pause
+              </button>
+              <button
+                type="button"
+                onClick={handleStop}
+                className="px-4 py-2 rounded-full text-sm font-medium"
+                style={{
+                  backgroundColor: 'rgba(239, 68, 68, 0.16)',
+                  color: 'var(--danger)',
+                  border: '1px solid var(--danger)',
+                }}
+              >
+                Stop
+              </button>
+            </>
+          )}
+          {sessionState === 'paused' && (
+            <>
+              <button
+                type="button"
+                onClick={handleResume}
+                className="btn-accent px-5 py-2 text-sm"
+              >
+                Resume
+              </button>
+              <button
+                type="button"
+                onClick={handleStop}
+                className="px-4 py-2 rounded-full text-sm font-medium"
+                style={{
+                  backgroundColor: 'rgba(239, 68, 68, 0.16)',
+                  color: 'var(--danger)',
+                  border: '1px solid var(--danger)',
+                }}
+              >
+                Stop
+              </button>
+            </>
+          )}
+          {(sessionState === 'completed' || sessionState === 'stopped') && (
             <button
-              onClick={handleStop}
-              className="bg-red-500 text-white px-4 py-2 rounded"
+              type="button"
+              onClick={handleRestart}
+              className="btn-accent px-5 py-2 text-sm"
             >
-              Stop
+              Restart
             </button>
-          </>
-        )}
-        {sessionState === 'paused' && (
-          <>
-            <button
-              onClick={handleResume}
-              className="bg-green-500 text-white px-4 py-2 rounded"
-            >
-              Resume
-            </button>
-            <button
-              onClick={handleStop}
-              className="bg-red-500 text-white px-4 py-2 rounded"
-            >
-              Stop
-            </button>
-          </>
-        )}
-        {(sessionState === 'completed' || sessionState === 'stopped') && (
-          <button
-            onClick={handleRestart}
-            className="bg-blue-500 text-white px-4 py-2 rounded"
-          >
-            Restart
-          </button>
-        )}
+          )}
+        </div>
+
+        <span
+          className="text-xs font-medium px-3 py-1 rounded-full capitalize"
+          style={{
+            backgroundColor: 'var(--surface-2)',
+            color: sessionState === 'active' ? 'var(--accent)' : 'var(--fg-2)',
+            border: '1px solid var(--hair)',
+          }}
+        >
+          {sessionState}
+        </span>
       </div>
 
       {/* Progress Bar */}
-      <div className="w-full bg-gray-200 rounded h-4">
+      <div className="space-y-1.5">
         <div
-          className="bg-blue-500 h-4 rounded transition-all duration-300"
-          style={{ width: `${progress}%` }}
-        />
-      </div>
-      <div className="text-sm text-gray-600">
-        Progress: {Math.round(progress)}% |{' '}
-        Exercise {displayedExerciseNumber} of {workoutPlan.exercises.length}
+          className="w-full rounded-full h-2.5 overflow-hidden"
+          style={{ backgroundColor: 'var(--surface-2)' }}
+        >
+          <div
+            className="h-full rounded-full transition-all duration-300"
+            style={{ width: `${progress}%`, backgroundColor: 'var(--accent)' }}
+          />
+        </div>
+        <div className="text-xs tabular-nums" style={{ color: 'var(--fg-2)' }}>
+          Progress: {Math.round(progress)}% | Exercise {displayedExerciseNumber} of{' '}
+          {workoutPlan.exercises.length}
+        </div>
       </div>
 
       {/* Current Exercise */}
       {currentExercise && (
-        <div className="border rounded p-4">
-          <h3 className="text-lg font-semibold">{currentExercise.name}</h3>
-          <p className="text-sm text-gray-600">
-            Sets: {session.currentSet}/{currentExercise.sets} | 
-            Reps: {currentExercise.reps}
+        <div className="surface-elevated p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-xl font-bold">{currentExercise.name}</h3>
+              <p className="text-sm tabular-nums mt-0.5" style={{ color: 'var(--fg-2)' }}>
+                Sets: {session.currentSet}/{currentExercise.sets} | Reps:{' '}
+                {currentExercise.reps}
+              </p>
+            </div>
+            <div className="flex gap-1.5">
+              {Array.from({ length: currentExercise.sets }, (_, i) => {
+                const setNumber = i + 1;
+                const done = setNumber < session.currentSet;
+                const current = setNumber === session.currentSet;
+                return (
+                  <span
+                    key={setNumber}
+                    className="w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center tabular-nums"
+                    style={{
+                      backgroundColor:
+                        done || current ? 'var(--accent-soft)' : 'var(--surface)',
+                      color: done || current ? 'var(--accent)' : 'var(--fg-3)',
+                      border: `1px solid ${current ? 'var(--accent)' : 'var(--hair)'}`,
+                    }}
+                  >
+                    {done ? '✓' : setNumber}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          <p className="text-sm" style={{ color: 'var(--fg-3)' }}>
+            {currentExercise.formTip}
           </p>
-          <p className="text-sm text-gray-500">{currentExercise.formTip}</p>
-          
+
           {/* Set Controls */}
-          <div className="mt-4 flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {sessionState === 'active' && session.currentSet < currentExercise.sets && (
-              <button 
+              <button
+                type="button"
                 onClick={handleIncrementSet}
-                className="bg-purple-500 text-white px-3 py-1 rounded text-sm"
+                className="btn-accent px-5 py-2.5 text-sm"
               >
                 + Set
               </button>
             )}
             {sessionState === 'active' && session.currentSet >= currentExercise.sets && (
-              <button 
+              <button
+                type="button"
                 onClick={handleCompleteExercise}
-                className="bg-indigo-500 text-white px-3 py-1 rounded text-sm"
+                className="btn-accent px-5 py-2.5 text-sm"
               >
                 Complete Exercise
               </button>
@@ -296,30 +364,63 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
           </div>
 
           {/* Rest Timer */}
-          <div className="mt-4 p-3 bg-gray-50 rounded">
+          <div
+            className="p-4 rounded-xl space-y-3"
+            style={{
+              backgroundColor: 'var(--surface)',
+              border: '1px solid var(--hair)',
+            }}
+          >
             <div className="flex justify-between items-center">
-              <span className="font-medium">Rest Time</span>
-              <span className="font-mono text-lg">
-                {session.restTimerRunning ? getRestTimeDisplay() : `${currentExercise.restSeconds}s`}
+              <span className="text-sm font-medium" style={{ color: 'var(--fg-2)' }}>
+                Rest Time
+              </span>
+              <span
+                className="font-mono text-2xl font-bold tabular-nums"
+                style={{
+                  color: session.restTimerRunning ? 'var(--accent)' : 'var(--fg)',
+                }}
+              >
+                {session.restTimerRunning
+                  ? getRestTimeDisplay()
+                  : `${currentExercise.restSeconds}s`}
               </span>
             </div>
-            
-            <div className="mt-2 flex gap-2">
+
+            <div className="flex flex-wrap gap-2">
               {sessionState === 'active' && !session.restTimerRunning && (
-                <button 
+                <button
+                  type="button"
                   onClick={handleStartRestTimer}
-                  className="bg-teal-500 text-white px-3 py-1 rounded text-sm flex-1"
+                  className="btn-ghost px-4 py-2 text-xs flex-1"
                 >
                   Start Rest Timer
                 </button>
               )}
               {sessionState === 'active' && session.restTimerRunning && (
-                <button 
-                  onClick={handleEndRestTimer}
-                  className="bg-orange-500 text-white px-3 py-1 rounded text-sm flex-1"
-                >
-                  End Rest Timer
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleAdjustRestTimer(-15)}
+                    className="btn-ghost px-3 py-2 text-xs tabular-nums"
+                  >
+                    -15s
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAdjustRestTimer(15)}
+                    className="btn-ghost px-3 py-2 text-xs tabular-nums"
+                  >
+                    +15s
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleEndRestTimer}
+                    className="btn-accent px-4 py-2 text-xs flex-1"
+                  >
+                    End Rest Timer
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -327,7 +428,7 @@ export const SessionRunner: React.FC<SessionRunnerProps> = ({
       )}
 
       {/* State Display */}
-      <div className="text-xs text-gray-500">
+      <div className="text-xs tabular-nums" style={{ color: 'var(--fg-3)' }}>
         Status: {sessionState} | Started: {session.startTime.toLocaleTimeString()}
         {session.endTime && ` | Ended: ${session.endTime.toLocaleTimeString()}`}
       </div>

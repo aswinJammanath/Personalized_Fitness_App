@@ -1,1 +1,106 @@
 @import "tailwindcss";
+
+:root {
+  --bg: #000000;
+  --surface: #0e0f11;
+  --surface-2: #17181b;
+  --hair: rgba(255, 255, 255, 0.11);
+  --hair-soft: rgba(255, 255, 255, 0.06);
+  --fg: #f5f5f7;
+  --fg-2: #a1a1a6;
+  --fg-3: #7d7d85;
+  --accent: #a3e635;
+  --accent-hover: #b8ee5e;
+  --accent-ink: #0c0e12;
+  --accent-soft: rgba(163, 230, 53, 0.14);
+  --info: #5493e6;
+  --warn: #e96216;
+  --danger: #ef4444;
+  --header-bg: rgba(0, 0, 0, 0.72);
+}
+
+[data-theme='light'] {
+  --bg: #f6f8fb;
+  --surface: #ffffff;
+  --surface-2: #eef2f7;
+  --hair: rgba(17, 24, 39, 0.12);
+  --hair-soft: rgba(17, 24, 39, 0.06);
+  --fg: #111827;
+  --fg-2: #4b5563;
+  --fg-3: #6b7280;
+  --accent: #0b65db;
+  --accent-hover: #0050ba;
+  --accent-ink: #ffffff;
+  --accent-soft: #e0edff;
+  --info: #0b65db;
+  --warn: #c35400;
+  --danger: #dc2626;
+  --header-bg: rgba(255, 255, 255, 0.84);
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-bar {
+  background-color: var(--header-bg);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-color: var(--hair);
+}
+
+.surface-card {
+  background-color: var(--surface);
+  border: 1px solid var(--hair);
+  border-radius: 20px;
+}
+
+.surface-elevated {
+  background-color: var(--surface-2);
+  border: 1px solid var(--hair-soft);
+  border-radius: 14px;
+}
+
+.btn-accent {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 999px;
+  font-weight: 600;
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-accent:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.btn-accent:active:not(:disabled),
+.btn-ghost:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.btn-ghost {
+  background-color: var(--surface-2);
+  color: var(--fg);
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  font-weight: 500;
+  transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
