@@ -15,7 +15,7 @@ export interface PoseLandmarkerState {
   squatAnalysis?: SquatAnalysis;
 }
 
-const MEDIAPIPE_WASM_PATH = '/mediapipe/wasm';
+const MEDIAPIPE_WASM_PATH = `${import.meta.env.BASE_URL}mediapipe/wasm`;
 const POSE_LANDMARKER_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 

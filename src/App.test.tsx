@@ -52,5 +52,17 @@ describe('App', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Edit Profile' })[0]);
     expect(screen.getByText('Your Fitness Profile')).toBeInTheDocument();
+
+    // Switch equipment exclusively to Resistance Bands and add Knee + Shoulder constraints
+    fireEvent.click(screen.getByRole('button', { name: /Bodyweight/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Dumbbells/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Resistance Bands/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Knee/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Shoulder/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Complete Setup' }));
+
+    // Workouts should still be populated with safe resistance band exercises
+    expect(screen.getByText('Choose a Workout')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start Selected Workout' })).toBeInTheDocument();
   });
 });
