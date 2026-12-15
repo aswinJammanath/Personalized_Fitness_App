@@ -1,4 +1,4 @@
-import { describe, it, expect, test } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { filterExercises, generateWorkoutOptions } from './recommendationEngine';
 import { UserProfile } from '../../../types/fitness';
 import { EXERCISES } from '../../../data/exercises';
@@ -144,9 +144,7 @@ describe('recommendationEngine', () => {
         equipment: ['bodyweight'], // Only pushups, squats, plank available (3+)
         constraints: ['shoulder', 'knee'] // Restricts pushups and squats
       };
-      const filtered = filterExercises(EXERCISES, veryLimitedProfile);
-      // After filtering: pushups (restricted), squats (restricted), plank (ok), dumbbell_press (no equipment), barbell_deadlift (no equipment)
-      // Only plank remains
+      // Only plank remains after filtering unavailable equipment and shoulder/knee constraints
       const options = generateWorkoutOptions(veryLimitedProfile);
       expect(options).toEqual([]);
     });
